@@ -194,3 +194,18 @@ export const DRONE_DEPOT_POSITION = { x: 17, z: 3 };
 export const DRONE_CAPSULE = 28;
 /** Dust units per second swept by a single drone. */
 export const DRONE_RATE = 4.5;
+
+/** Earth market run + robot vacuum automation. */
+export const EARTH_FLIGHT_COST = 5000;
+export const ROBOT_VACUUM_COST = 1500;
+/** Dust a single robot vacuum carries before returning to the station. */
+export const VACUUM_CAPACITY = 22;
+/** Dust units per second swept by a single robot vacuum. */
+export const VACUUM_RATE = 3.2;
+/** Dust the orbital station holds before it fires a rocket at Earth. */
+export const STATION_CAPACITY = 180;
+/** Earth pays a premium for station-launched regolith. */
+export const EARTH_PREMIUM = 1.35;
+export const STATION_POSITION = { x: -19, z: -3 };
+export const PLAYER_ROCKET_POSITION = { x: -19, z: 8 };
+export const ROCKET_RANGE = 4.5;

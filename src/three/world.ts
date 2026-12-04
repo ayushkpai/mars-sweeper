@@ -5,8 +5,14 @@ import {
   DRONE_CAPSULE,
   DRONE_DEPOT_POSITION,
   DRONE_RATE,
+  PLAYER_ROCKET_POSITION,
+  ROCKET_RANGE,
   SECTORS,
+  STATION_CAPACITY,
+  STATION_POSITION,
   TOOLS,
+  VACUUM_CAPACITY,
+  VACUUM_RATE,
 } from "@/game/content";
 import type { SectorDef } from "@/game/content";
 import { buildToolMesh } from "./tool";
@@ -27,6 +33,10 @@ const DEPOT_X = DEPOT_POSITION.x;
 const DEPOT_Z = DEPOT_POSITION.z;
 const DRONE_PAD_X = DRONE_DEPOT_POSITION.x;
 const DRONE_PAD_Z = DRONE_DEPOT_POSITION.z;
+const STATION_X = STATION_POSITION.x;
+const STATION_Z = STATION_POSITION.z;
+const ROCKET_X = PLAYER_ROCKET_POSITION.x;
+const ROCKET_Z = PLAYER_ROCKET_POSITION.z;
 
 export interface WorldConfig {
   sector: SectorDef;
@@ -37,6 +47,9 @@ export interface WorldConfig {
   droneRate: number;
   capsuleValue: number;
   autoHaul: boolean;
+  vacuumCount: number;
+  vacuumRate: number;
+  stationCapacity: number;
   price: number;
 }
 
@@ -53,12 +66,19 @@ export interface WorldStatus {
   drones: number;
   capsules: number;
   relayActive: boolean;
+  vacuums: number;
+  stationDust: number;
+  stationCapacity: number;
+  rocketLaunches: number;
+  nearRocket: boolean;
+  rocketDistance: number;
 }
 
 export interface WorldOptions {
   onCleared: () => void;
   onDroneDelivery: (dust: number) => void;
   onCargoDelivery: (dust: number) => void;
+  onVacuumDelivery: (dust: number) => void;
 }
 
 export interface World {
@@ -67,6 +87,7 @@ export interface World {
   sell: () => number;
   resetSector: () => void;
   setInputEnabled: (enabled: boolean) => void;
+  launchStationRocket: () => boolean;
   dispose: () => void;
 }
 
@@ -114,6 +135,22 @@ interface RelayFlight {
   dust: number;
 }
 
+interface VacuumVisual {
+  group: THREE.Group;
+  brush: THREE.Mesh;
+  target: number;
+  phase: number;
+  cargo: number;
+  capacity: number;
+  mode: "seek" | "return";
+}
+
+interface StationRocketFlight {
+  t: number;
+  duration: number;
+  dust: number;
+}
+
 export function createWorld(
   container: HTMLElement,
   options: WorldOptions,
@@ -150,6 +187,9 @@ export function createWorld(
     droneRate: DRONE_RATE,
     capsuleValue: 1,
     autoHaul: false,
+    vacuumCount: 0,
+    vacuumRate: VACUUM_RATE,
+    stationCapacity: STATION_CAPACITY,
     price: 2.5,
   };
   let currentSectorId = config.sector.id;
@@ -404,6 +444,368 @@ export function createWorld(
   scene.add(droneDepot);
 
   let padPulse = 0;
+
+  /* ---------------------------------------------------------------- */
+  /* Orbital cargo station + player rocket                             */
+  /* ---------------------------------------------------------------- */
+
+  function buildRocket(height: number, accent: string, withFlame = false): THREE.Group {
+    const rocket = new THREE.Group();
+    const hull = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.4, 0.5, height, 16),
+      new THREE.MeshStandardMaterial({
+        color: "#e7e5e4",
+        roughness: 0.35,
+        metalness: 0.55,
+      }),
+    );
+    hull.position.y = height / 2 + 0.28;
+    rocket.add(hull);
+
+    const nose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.4, 0.95, 16),
+      new THREE.MeshStandardMaterial({
+        color: accent,
+        emissive: accent,
+        emissiveIntensity: 0.25,
+        roughness: 0.35,
+        metalness: 0.5,
+      }),
+    );
+    nose.position.y = height + 0.75;
+    rocket.add(nose);
+
+    const porthole = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 12, 10),
+      new THREE.MeshBasicMaterial({ color: "#67e8f9" }),
+    );
+    porthole.position.set(0, height * 0.68, 0.4);
+    rocket.add(porthole);
+
+    const finMaterial = new THREE.MeshStandardMaterial({
+      color: accent,
+      roughness: 0.5,
+      metalness: 0.45,
+    });
+    for (let i = 0; i < 3; i++) {
+      const angle = (i / 3) * Math.PI * 2;
+      const fin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.8, 0.68),
+        finMaterial,
+      );
+      fin.position.set(Math.cos(angle) * 0.46, 0.5, Math.sin(angle) * 0.46);
+      fin.rotation.y = -angle;
+      rocket.add(fin);
+    }
+
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.26, 0.8, 12),
+      new THREE.MeshBasicMaterial({
+        color: "#fbbf24",
+        transparent: true,
+        opacity: 0.85,
+      }),
+    );
+    flame.position.y = -0.18;
+    flame.rotation.x = Math.PI;
+    flame.visible = withFlame;
+    rocket.add(flame);
+
+    return rocket;
+  }
+
+  const stationY = heightAt(STATION_X, STATION_Z);
+  const stationGroup = new THREE.Group();
+  stationGroup.name = "orbital-station";
+  stationGroup.position.set(STATION_X, stationY, STATION_Z);
+
+  const stationMetal = new THREE.MeshStandardMaterial({
+    color: "#2f3a45",
+    roughness: 0.5,
+    metalness: 0.7,
+  });
+  const stationPad = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.4, 3.8, 0.32, 40),
+    stationMetal,
+  );
+  stationPad.position.y = 0.16;
+  stationGroup.add(stationPad);
+
+  const stationRingMaterial = new THREE.MeshBasicMaterial({
+    color: "#5eead4",
+    transparent: true,
+    opacity: 0.85,
+  });
+  const stationRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.9, 0.08, 8, 56),
+    stationRingMaterial,
+  );
+  stationRing.rotation.x = -Math.PI / 2;
+  stationRing.position.y = 0.36;
+  stationGroup.add(stationRing);
+
+  const stationTower = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.9, 3.6, 12),
+    stationMetal,
+  );
+  stationTower.position.y = 1.95;
+  stationGroup.add(stationTower);
+
+  const stationDish = new THREE.Mesh(
+    new THREE.SphereGeometry(0.9, 18, 12),
+    new THREE.MeshStandardMaterial({
+      color: "#99f6e4",
+      roughness: 0.3,
+      metalness: 0.6,
+    }),
+  );
+  stationDish.scale.set(1, 0.28, 1);
+  stationDish.position.y = 3.9;
+  stationDish.rotation.x = -0.35;
+  stationGroup.add(stationDish);
+
+  const stationHopper = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.78, 0.92, 2.2, 18),
+    new THREE.MeshStandardMaterial({
+      color: "#134e4a",
+      emissive: "#14b8a6",
+      emissiveIntensity: 0.2,
+      roughness: 0.4,
+      metalness: 0.6,
+      transparent: true,
+      opacity: 0.82,
+    }),
+  );
+  stationHopper.position.set(1.7, 1.3, 0.4);
+  stationGroup.add(stationHopper);
+
+  const stationFillMaterial = new THREE.MeshBasicMaterial({
+    color: "#5eead4",
+    transparent: true,
+    opacity: 0.9,
+  });
+  const stationFill = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 2.4, 0.14),
+    stationFillMaterial,
+  );
+  stationFill.position.set(1.7, 0.3, 1.26);
+  stationFill.scale.y = 0.001;
+  stationGroup.add(stationFill);
+
+  const stationBeacon = new THREE.PointLight("#5eead4", 32, 20, 1.7);
+  stationBeacon.position.set(1.7, 2.6, 0.4);
+  stationGroup.add(stationBeacon);
+
+  const stationLabelCanvas = document.createElement("canvas");
+  stationLabelCanvas.width = 640;
+  stationLabelCanvas.height = 160;
+  const stationLabelCtx = stationLabelCanvas.getContext("2d");
+  if (stationLabelCtx) {
+    stationLabelCtx.fillStyle = "rgba(4, 22, 24, 0.78)";
+    stationLabelCtx.roundRect(6, 10, 628, 140, 24);
+    stationLabelCtx.fill();
+    stationLabelCtx.textAlign = "center";
+    stationLabelCtx.fillStyle = "#ccfbf1";
+    stationLabelCtx.font = "bold 42px system-ui, sans-serif";
+    stationLabelCtx.textBaseline = "middle";
+    stationLabelCtx.fillText("ORBITAL CARGO STATION", 320, 54);
+    stationLabelCtx.fillStyle = "#5eead4";
+    stationLabelCtx.font = "500 24px system-ui, sans-serif";
+    stationLabelCtx.fillText("robot vacuums dock here", 320, 102);
+    stationLabelCtx.fillStyle = "#99f6e4";
+    stationLabelCtx.font = "500 18px system-ui, sans-serif";
+    stationLabelCtx.fillText("full hopper → rocket to Earth", 320, 132);
+  }
+  const stationLabelTexture = new THREE.CanvasTexture(stationLabelCanvas);
+  stationLabelTexture.colorSpace = THREE.SRGBColorSpace;
+  const stationLabel = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: stationLabelTexture,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  stationLabel.scale.set(11, 2.75, 1);
+  stationLabel.position.set(0, 7.1, 0);
+  stationGroup.add(stationLabel);
+
+  const stationRocket = buildRocket(2.6, "#5eead4", true);
+  stationRocket.scale.setScalar(0.85);
+  stationRocket.position.set(3.7, 0, 2.6);
+  stationGroup.add(stationRocket);
+
+  const stationRocketPad = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.4, 1.55, 0.18, 24),
+    new THREE.MeshStandardMaterial({
+      color: "#1f2937",
+      roughness: 0.5,
+      metalness: 0.7,
+    }),
+  );
+  stationRocketPad.position.set(3.7, 0.09, 2.6);
+  stationGroup.add(stationRocketPad);
+
+  scene.add(stationGroup);
+  stationGroup.visible = false;
+
+  const playerRocketY = heightAt(ROCKET_X, ROCKET_Z);
+  const playerRocket = new THREE.Group();
+  playerRocket.name = "player-rocket";
+  playerRocket.position.set(ROCKET_X, playerRocketY, ROCKET_Z);
+  playerRocket.add(buildRocket(3.6, "#fb923c"));
+
+  const playerRocketPad = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.2, 2.45, 0.24, 32),
+    new THREE.MeshStandardMaterial({
+      color: "#3a3330",
+      roughness: 0.55,
+      metalness: 0.65,
+    }),
+  );
+  playerRocketPad.position.y = 0.12;
+  playerRocket.add(playerRocketPad);
+
+  const playerRocketRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.85, 0.06, 8, 40),
+    new THREE.MeshBasicMaterial({ color: "#fb923c" }),
+  );
+  playerRocketRing.rotation.x = -Math.PI / 2;
+  playerRocketRing.position.y = 0.28;
+  playerRocket.add(playerRocketRing);
+
+  const playerRocketLabelCanvas = document.createElement("canvas");
+  playerRocketLabelCanvas.width = 512;
+  playerRocketLabelCanvas.height = 128;
+  const playerRocketLabelCtx = playerRocketLabelCanvas.getContext("2d");
+  if (playerRocketLabelCtx) {
+    playerRocketLabelCtx.fillStyle = "rgba(28, 12, 6, 0.78)";
+    playerRocketLabelCtx.roundRect(6, 8, 500, 112, 22);
+    playerRocketLabelCtx.fill();
+    playerRocketLabelCtx.textAlign = "center";
+    playerRocketLabelCtx.fillStyle = "#fed7aa";
+    playerRocketLabelCtx.font = "bold 40px system-ui, sans-serif";
+    playerRocketLabelCtx.textBaseline = "middle";
+    playerRocketLabelCtx.fillText("MARS–EARTH HAULER", 256, 46);
+    playerRocketLabelCtx.fillStyle = "#fdba74";
+    playerRocketLabelCtx.font = "500 23px system-ui, sans-serif";
+    playerRocketLabelCtx.fillText("walk up + press R to board", 256, 88);
+  }
+  const playerRocketLabelTexture = new THREE.CanvasTexture(
+    playerRocketLabelCanvas,
+  );
+  playerRocketLabelTexture.colorSpace = THREE.SRGBColorSpace;
+  const playerRocketLabel = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: playerRocketLabelTexture,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  playerRocketLabel.scale.set(9, 2.25, 1);
+  playerRocketLabel.position.set(0, 6.4, 0);
+  playerRocket.add(playerRocketLabel);
+
+  scene.add(playerRocket);
+
+  let stationDust = 0;
+  let rocketLaunches = 0;
+  let stationRocketFlight: StationRocketFlight | null = null;
+
+  /* ---------------------------------------------------------------- */
+  /* Robot vacuums                                                     */
+  /* ---------------------------------------------------------------- */
+
+  const vacuumVisuals: VacuumVisual[] = [];
+  const vacuumTemplate = new THREE.Group();
+  {
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.52, 0.56, 0.24, 20),
+      new THREE.MeshStandardMaterial({
+        color: "#1f2937",
+        roughness: 0.45,
+        metalness: 0.6,
+      }),
+    );
+    base.position.y = 0.16;
+    vacuumTemplate.add(base);
+
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 16, 12),
+      new THREE.MeshStandardMaterial({
+        color: "#99f6e4",
+        emissive: "#2dd4bf",
+        emissiveIntensity: 0.5,
+        roughness: 0.3,
+        metalness: 0.4,
+      }),
+    );
+    dome.scale.set(1, 0.5, 1);
+    dome.position.y = 0.3;
+    vacuumTemplate.add(dome);
+
+    const bumper = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.05, 6, 24),
+      new THREE.MeshBasicMaterial({ color: "#5eead4" }),
+    );
+    bumper.rotation.x = Math.PI / 2;
+    bumper.position.y = 0.12;
+    vacuumTemplate.add(bumper);
+
+    const brush = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.3, 0.08, 16),
+      new THREE.MeshStandardMaterial({
+        color: "#fbbf24",
+        emissive: "#f59e0b",
+        emissiveIntensity: 0.4,
+        roughness: 0.5,
+      }),
+    );
+    brush.position.set(0, 0.06, 0.38);
+    brush.rotation.z = Math.PI / 2;
+    vacuumTemplate.add(brush);
+
+    const lamp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 8, 8),
+      new THREE.MeshBasicMaterial({ color: "#ecfeff" }),
+    );
+    lamp.position.set(0, 0.56, 0);
+    vacuumTemplate.add(lamp);
+  }
+
+  function syncVacuums() {
+    const visualCount = Math.min(config.vacuumCount, 10);
+    const share = visualCount > 0 ? config.vacuumCount / visualCount : 1;
+    const capacity = Math.max(
+      VACUUM_CAPACITY,
+      Math.round(VACUUM_CAPACITY * share),
+    );
+
+    while (vacuumVisuals.length > visualCount) {
+      const vacuum = vacuumVisuals.pop();
+      if (!vacuum) break;
+      scene.remove(vacuum.group);
+    }
+
+    for (const vacuum of vacuumVisuals) vacuum.capacity = capacity;
+
+    for (let i = vacuumVisuals.length; i < visualCount; i++) {
+      const group = vacuumTemplate.clone();
+      const angle = (i / Math.max(1, visualCount)) * Math.PI * 2;
+      const x = STATION_X + Math.cos(angle) * 3.2;
+      const z = STATION_Z + Math.sin(angle) * 3.2;
+      group.position.set(x, heightAt(x, z) + 0.02, z);
+      scene.add(group);
+      vacuumVisuals.push({
+        group,
+        brush: group.children[3] as THREE.Mesh,
+        target: -1,
+        phase: Math.random() * 10,
+        cargo: 0,
+        capacity,
+        mode: "seek",
+      });
+    }
+  }
 
   /* ---------------------------------------------------------------- */
   /* Capsules                                                          */
@@ -1136,6 +1538,170 @@ export function createWorld(
     }
   }
 
+  function startStationRocket() {
+    if (stationRocketFlight || stationDust < 0.5) return false;
+    stationRocketFlight = {
+      t: 0,
+      duration: 5.2,
+      dust: stationDust,
+    };
+    stationDust = 0;
+    stationRocket.visible = true;
+    stationRocket.position.set(3.7, 0, 2.6);
+    stationRocket.rotation.set(0, 0, 0);
+    stationRocket.scale.setScalar(0.85);
+    return true;
+  }
+
+  function updateVacuums(dt: number, time: number) {
+    if (vacuumVisuals.length === 0) return;
+    let removedTotal = 0;
+
+    for (const vacuum of vacuumVisuals) {
+      vacuum.phase += dt;
+      vacuum.brush.rotation.x += dt * 16;
+      const x = vacuum.group.position.x;
+      const z = vacuum.group.position.z;
+
+      if (vacuum.mode === "seek") {
+        let target: Patch | undefined = patches[vacuum.target];
+        if (!target || target.dust <= 0.05) {
+          let best: Patch | null = null;
+          let bestScore = Infinity;
+          for (let i = 0; i < 18; i++) {
+            const candidate =
+              patches[Math.floor(Math.random() * patches.length)];
+            if (!candidate || candidate.dust <= 0.05) continue;
+            const score = Math.hypot(candidate.x - x, candidate.z - z);
+            if (score < bestScore) {
+              bestScore = score;
+              best = candidate;
+            }
+          }
+          vacuum.target = best ? patches.indexOf(best) : -1;
+          target = best ?? undefined;
+        }
+
+        if (target) {
+          const dx = target.x - x;
+          const dz = target.z - z;
+          const distance = Math.hypot(dx, dz);
+          if (distance > 0.85) {
+            const speed = 4.2 * dt;
+            vacuum.group.position.x +=
+              (dx / distance) * Math.min(speed, distance);
+            vacuum.group.position.z +=
+              (dz / distance) * Math.min(speed, distance);
+          } else {
+            const room = vacuum.capacity - vacuum.cargo;
+            const take = Math.min(
+              target.dust,
+              config.vacuumRate * dt,
+              room,
+              Math.max(0, remainingDust),
+            );
+            if (take > 0) {
+              target.dust -= take;
+              vacuum.cargo += take;
+              removedTotal += take;
+              updatePatchMatrix(patches.indexOf(target));
+            }
+          }
+          if (vacuum.cargo >= vacuum.capacity - 0.001) {
+            vacuum.mode = "return";
+          }
+        } else {
+          vacuum.mode = "return";
+        }
+      } else {
+        const dx = STATION_X - x;
+        const dz = STATION_Z - z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 2.15) {
+          const speed = 4.6 * dt;
+          vacuum.group.position.x +=
+            (dx / distance) * Math.min(speed, distance);
+          vacuum.group.position.z +=
+            (dz / distance) * Math.min(speed, distance);
+        } else if (vacuum.cargo > 0) {
+          stationDust = Math.min(
+            config.stationCapacity,
+            stationDust + vacuum.cargo,
+          );
+          vacuum.cargo = 0;
+          spawnParticles(
+            STATION_X,
+            heightAt(STATION_X, STATION_Z) + 1.2,
+            STATION_Z,
+            4,
+          );
+        }
+        if (vacuum.cargo <= 0.001) {
+          vacuum.mode = "seek";
+          vacuum.target = -1;
+        }
+      }
+
+      vacuum.group.position.y =
+        heightAt(vacuum.group.position.x, vacuum.group.position.z) +
+        0.02 +
+        Math.sin(time * 4 + vacuum.phase) * 0.012;
+    }
+
+    if (removedTotal > 0) {
+      remainingDust = Math.max(0, remainingDust - removedTotal);
+      dustMesh.instanceMatrix.needsUpdate = true;
+      checkCleared();
+    }
+  }
+
+  function updateStation(dt: number, time: number) {
+    const wanted = config.vacuumCount > 0;
+    if (wanted) stationGroup.visible = true;
+    if (!wanted) {
+      stationGroup.visible = false;
+      return;
+    }
+
+    if (!stationRocketFlight && stationDust >= config.stationCapacity) {
+      startStationRocket();
+    }
+
+    const ratio = THREE.MathUtils.clamp(
+      stationDust / Math.max(1, config.stationCapacity),
+      0,
+      1,
+    );
+    stationFill.scale.y = Math.max(0.001, ratio);
+    stationFill.position.y = 0.3 + (2.4 * ratio) / 2;
+    stationFillMaterial.opacity = 0.45 + ratio * 0.45;
+    stationRing.rotation.z += dt * (0.3 + ratio * 0.9);
+    stationRing.scale.setScalar(1 + (stationRocketFlight ? 0.08 : 0));
+    stationBeacon.intensity =
+      20 + ratio * 34 + Math.sin(time * 3.2) * 4;
+
+    if (!stationRocketFlight) {
+      stationRocket.position.y = Math.sin(time * 1.4) * 0.01;
+      return;
+    }
+
+    const flight = stationRocketFlight;
+    flight.t = Math.min(1, flight.t + dt / flight.duration);
+    const t = flight.t;
+    stationRocket.position.y = t * t * 48;
+    stationRocket.rotation.y += dt * 1.6;
+    stationRocket.rotation.z = Math.sin(t * Math.PI) * 0.14;
+
+    if (t >= 1) {
+      stationRocket.visible = false;
+      stationRocket.position.set(3.7, 0, 2.6);
+      stationRocket.rotation.set(0, 0, 0);
+      stationRocketFlight = null;
+      rocketLaunches += 1;
+      options.onVacuumDelivery(flight.dust);
+    }
+  }
+
   function updateDrones(dt: number, time: number) {
     if (droneVisuals.length === 0 || patches.length === 0) {
       updateCapsules(dt);
@@ -1372,7 +1938,11 @@ export function createWorld(
     updateDrones(dt, time);
     updateDroneDepot(dt, time);
     updateRelay(dt, time);
+    updateVacuums(dt, time);
+    updateStation(dt, time);
     updateCreditPopups(dt);
+    playerRocketRing.rotation.z += dt * 0.7;
+    playerRocketLabel.visible = inputEnabled;
     depotPulse = Math.max(0, depotPulse - dt * 1.1);
     ring.rotation.z += dt * (0.4 + depotPulse * 2.2);
     ring.scale.setScalar(1 + depotPulse * 0.12);
@@ -1392,6 +1962,7 @@ export function createWorld(
     const sectorChanged = next.sector.id !== currentSectorId;
     const toolChanged = next.toolIndex !== config.toolIndex;
     const dronesChanged = next.droneCount !== config.droneCount;
+    const vacuumsChanged = next.vacuumCount !== config.vacuumCount;
 
     config = { ...next };
     capacity = next.capacity;
@@ -1415,10 +1986,12 @@ export function createWorld(
     }
 
     if (dronesChanged) syncDrones();
+    if (vacuumsChanged) syncVacuums();
   }
 
   function getStatus(): WorldStatus {
     const depotDistance = Math.hypot(player.x - DEPOT_X, player.z - DEPOT_Z);
+    const rocketDistance = Math.hypot(player.x - ROCKET_X, player.z - ROCKET_Z);
     return {
       carried,
       capacity,
@@ -1438,6 +2011,12 @@ export function createWorld(
         0,
       ),
       relayActive: config.autoHaul,
+      vacuums: config.vacuumCount,
+      stationDust,
+      stationCapacity: config.stationCapacity,
+      rocketLaunches,
+      nearRocket: rocketDistance <= ROCKET_RANGE,
+      rocketDistance,
     };
   }
 
@@ -1451,6 +2030,17 @@ export function createWorld(
     spawnDust(config.sector);
     resetPlayer();
     carried = 0;
+    stationDust = 0;
+    rocketLaunches = 0;
+    stationRocketFlight = null;
+    stationRocket.visible = true;
+    stationRocket.position.set(3.7, 0, 2.6);
+    stationRocket.rotation.set(0, 0, 0);
+    for (const vacuum of vacuumVisuals) {
+      vacuum.cargo = 0;
+      vacuum.mode = "seek";
+      vacuum.target = -1;
+    }
     if (relayFlight) {
       relayFlight = null;
       relayGroup.visible = false;
@@ -1486,5 +2076,13 @@ export function createWorld(
     renderer.domElement.remove();
   }
 
-  return { configure, getStatus, sell, resetSector, setInputEnabled, dispose };
+  return {
+    configure,
+    getStatus,
+    sell,
+    resetSector,
+    setInputEnabled,
+    launchStationRocket: startStationRocket,
+    dispose,
+  };
 }

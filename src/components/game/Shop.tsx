@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { DRONE_CAPSULE, SECTOR_LIST, SECTORS, TOOLS } from "@/game/content";
+import {
+  DRONE_CAPSULE,
+  EARTH_FLIGHT_COST,
+  ROBOT_VACUUM_COST,
+  SECTOR_LIST,
+  SECTORS,
+  TOOLS,
+} from "@/game/content";
 import type { SectorId } from "@/game/content";
 import {
   bagCost,
@@ -37,6 +44,7 @@ interface ShopProps {
   onBuyDroneTuning: () => void;
   onBuyCapsuleRefinery: () => void;
   onBuyCargoRelay: () => void;
+  onFlyToEarth: () => void;
   onUnlockSector: (id: SectorId) => void;
   onTravel: (id: SectorId) => void;
 }
@@ -122,6 +130,7 @@ export default function Shop({
   onBuyDroneTuning,
   onBuyCapsuleRefinery,
   onBuyCargoRelay,
+  onFlyToEarth,
   onUnlockSector,
   onTravel,
 }: ShopProps) {
@@ -563,6 +572,43 @@ export default function Shop({
 
           {tab === "sectors" && (
             <>
+              <Card highlight>
+                <div className="flex items-start gap-3">
+                  <span className="text-3xl" aria-hidden="true">
+                    🌍
+                  </span>
+                  <div className="flex-1">
+                    <h3 className="text-sm font-semibold">Earth Run</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-stone-400">
+                      Fly the hauler to Earth and visit the orbital market.
+                      Robot vacuums are sold there and shipped up to your
+                      station on Mars.
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <Stat
+                        label="Vacuums"
+                        value={`${eco.robotVacuums} owned`}
+                      />
+                      <Stat
+                        label="Earth trips"
+                        value={`${eco.earthTrips}`}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <p className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-400/5 px-3 py-2 text-[11px] text-cyan-100">
+                  Vacuums {money(ROBOT_VACUUM_COST)} each · station rocket pays a
+                  +35% Earth premium
+                </p>
+                <BuyButton
+                  cost={EARTH_FLIGHT_COST}
+                  credits={eco.credits}
+                  onClick={onFlyToEarth}
+                >
+                  Fly to Earth
+                </BuyButton>
+              </Card>
+
               {SECTOR_LIST.map((sector) => {
                 const unlocked = eco.unlocked.includes(sector.id);
                 const isCurrent = eco.sectorId === sector.id;

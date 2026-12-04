@@ -11,6 +11,7 @@ interface HudProps {
   status: WorldStatus;
   onSell: () => void;
   onOpenShop: () => void;
+  onBoardRocket: () => void;
   onOpenHelp: () => void;
   onReset: () => void;
 }
@@ -20,6 +21,7 @@ export default function Hud({
   status,
   onSell,
   onOpenShop,
+  onBoardRocket,
   onOpenHelp,
   onReset,
 }: HudProps) {
@@ -154,6 +156,14 @@ export default function Hud({
             )}
             {" "}· Bag {formatDust(capacityOf(eco))}
           </div>
+
+          {status.vacuums > 0 && (
+            <div className="hidden rounded-xl border border-cyan-400/15 bg-cyan-400/[0.06] px-3 py-1.5 text-[10px] text-cyan-100 backdrop-blur sm:block">
+              🤖 {status.vacuums} vacuum{status.vacuums === 1 ? "" : "s"} ·
+              station {Math.round(status.stationDust)}/{status.stationCapacity} ·
+              🚀 {status.rocketLaunches}
+            </div>
+          )}
         </div>
       </div>
 
@@ -231,6 +241,16 @@ export default function Hud({
                 {Math.round(status.depotDistance)}m ↗
               </p>
             </div>
+          )}
+
+          {status.nearRocket && (
+            <button
+              type="button"
+              onClick={onBoardRocket}
+              className="shrink-0 rounded-xl bg-gradient-to-r from-orange-500 to-amber-400 px-3 py-2 text-sm font-bold text-stone-950 transition hover:from-orange-400 hover:to-amber-300"
+            >
+              Board rocket <span className="ml-1 opacity-60">R</span>
+            </button>
           )}
         </div>
 

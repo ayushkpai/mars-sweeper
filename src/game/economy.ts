@@ -8,10 +8,15 @@ import {
   DRONE_COST,
   DRONE_RATE,
   DRONE_TUNING_COST,
+  EARTH_FLIGHT_COST,
+  EARTH_PREMIUM,
   MAGNET_COST,
   MARKET_COST,
+  ROBOT_VACUUM_COST,
   SECTORS,
+  STATION_CAPACITY,
   TOOLS,
+  VACUUM_RATE,
 } from "./content";
 import type { SectorId } from "./content";
 
@@ -28,6 +33,11 @@ export interface EconomyState {
   droneTuning: number;
   capsuleRefinery: number;
   cargoRelay: boolean;
+  /** Robot vacuums bought at the Earth market and shipped to the station. */
+  robotVacuums: number;
+  atEarth: boolean;
+  earthTrips: number;
+  vacuumEarned: number;
   sectorId: SectorId;
   unlocked: SectorId[];
   clearCounts: Partial<Record<SectorId, number>>;
@@ -50,6 +60,10 @@ export type EconomyAction =
   | { type: "buy-drone-tuning" }
   | { type: "buy-capsule-refinery" }
   | { type: "buy-cargo-relay" }
+  | { type: "fly-to-earth" }
+  | { type: "return-to-mars" }
+  | { type: "buy-robot-vacuum" }
+  | { type: "vacuum-delivery"; dust: number }
   | { type: "unlock-sector"; id: SectorId }
   | { type: "travel"; id: SectorId }
   | { type: "dismiss-tutorial" }
@@ -67,6 +81,10 @@ export function createInitialEconomy(): EconomyState {
     droneTuning: 0,
     capsuleRefinery: 0,
     cargoRelay: false,
+    robotVacuums: 0,
+    atEarth: false,
+    earthTrips: 0,
+    vacuumEarned: 0,
     sectorId: "landing",
     unlocked: ["landing"],
     clearCounts: {},
@@ -108,6 +126,16 @@ export const droneTuningCost = () => DRONE_TUNING_COST;
 export const capsuleRefineryCost = () => CAPSULE_REFINERY_COST;
 
 export const cargoRelayCost = () => CARGO_RELAY_COST;
+
+export const earthFlightCost = () => EARTH_FLIGHT_COST;
+
+export const robotVacuumCost = () => ROBOT_VACUUM_COST;
+
+export const vacuumRate = () => VACUUM_RATE;
+
+export const stationCapacity = () => STATION_CAPACITY;
+
+export const earthPremium = () => EARTH_PREMIUM;
 
 export const droneRate = (state: EconomyState) =>
   DRONE_RATE * (1 + 0.2 * state.droneTuning);
@@ -216,6 +244,36 @@ export function economyReducer(
       if (state.cargoRelay) return state;
       const paid = spend(state, cargoRelayCost());
       return paid ? { ...paid, cargoRelay: true } : state;
+    }
+    case "fly-to-earth": {
+      if (state.atEarth) return state;
+      const paid = spend(state, earthFlightCost());
+      return paid
+        ? { ...paid, atEarth: true, earthTrips: paid.earthTrips + 1 }
+        : state;
+    }
+    case "return-to-mars": {
+      return { ...state, atEarth: false };
+    }
+    case "buy-robot-vacuum": {
+      if (!state.atEarth) return state;
+      const paid = spend(state, robotVacuumCost());
+      return paid
+        ? { ...paid, robotVacuums: paid.robotVacuums + 1 }
+        : state;
+    }
+    case "vacuum-delivery": {
+      if (action.dust <= 0) return state;
+      const value = Math.floor(
+        action.dust * pricePerDust(state) * earthPremium(),
+      );
+      return {
+        ...state,
+        credits: state.credits + value,
+        totalEarned: state.totalEarned + value,
+        totalSwept: state.totalSwept + action.dust,
+        vacuumEarned: state.vacuumEarned + value,
+      };
     }
     case "unlock-sector": {
       if (state.unlocked.includes(action.id)) return state;

@@ -19,17 +19,24 @@ import {
   droneCost,
   droneRate,
   droneTuningCost,
+  earthFlightCost,
+  earthPremium,
   economyReducer,
   magnetCost,
   marketCost,
   nextTool,
   powerOf,
   pricePerDust,
+  robotVacuumCost,
+  stationCapacity,
+  vacuumRate,
 } from "@/game/economy";
 import { money } from "@/game/format";
 import type { World, WorldStatus } from "@/three/world";
+import EarthMarket from "./EarthMarket";
 import Hud from "./Hud";
 import Modal from "./Modal";
+import RocketCockpit from "./RocketCockpit";
 import Shop from "./Shop";
 
 interface Toast {
@@ -50,6 +57,12 @@ const EMPTY_STATUS: WorldStatus = {
   drones: 0,
   capsules: 0,
   relayActive: false,
+  vacuums: 0,
+  stationDust: 0,
+  stationCapacity: 180,
+  rocketLaunches: 0,
+  nearRocket: false,
+  rocketDistance: 24,
 };
 
 export default function MarsGame() {
@@ -70,6 +83,7 @@ export default function MarsGame() {
   const [status, setStatus] = useState<WorldStatus>(EMPTY_STATUS);
 
   const [shopOpen, setShopOpen] = useState(false);
+  const [rocketOpen, setRocketOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [victoryDismissed, setVictoryDismissed] = useState(false);
@@ -111,6 +125,15 @@ export default function MarsGame() {
         onCargoDelivery: (dust) => {
           dispatch({ type: "sell", amount: dust });
         },
+        onVacuumDelivery: (dust) => {
+          dispatch({ type: "vacuum-delivery", dust });
+          const value = Math.floor(
+            dust * pricePerDust(ecoRef.current) * earthPremium(),
+          );
+          notify(
+            `Vacuum rocket reached Earth — ${Math.round(dust)} dust sold for ${money(value)}.`,
+          );
+        },
       });
 
       const state = ecoRef.current;
@@ -123,6 +146,9 @@ export default function MarsGame() {
         droneRate: droneRate(state),
         capsuleValue: capsuleMult(state),
         autoHaul: state.cargoRelay,
+        vacuumCount: state.robotVacuums,
+        vacuumRate: vacuumRate(),
+        stationCapacity: stationCapacity(),
         price: pricePerDust(state),
       });
       worldRef.current = world;
@@ -134,7 +160,7 @@ export default function MarsGame() {
       world?.dispose();
       worldRef.current = null;
     };
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     const world = worldRef.current;
@@ -148,6 +174,9 @@ export default function MarsGame() {
       droneRate: droneRate(eco),
       capsuleValue: capsuleMult(eco),
       autoHaul: eco.cargoRelay,
+      vacuumCount: eco.robotVacuums,
+      vacuumRate: vacuumRate(),
+      stationCapacity: stationCapacity(),
       price: pricePerDust(eco),
     });
   }, [worldReady, eco]);
@@ -207,6 +236,7 @@ export default function MarsGame() {
       if (event.repeat) return;
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (ecoRef.current.atEarth || rocketOpen) return;
 
       if (event.code === "KeyB") {
         event.preventDefault();
@@ -216,13 +246,22 @@ export default function MarsGame() {
         sellLoad();
       } else if (event.code === "KeyH") {
         setHelpOpen(true);
+      } else if (event.code === "KeyR") {
+        const snapshot = worldRef.current?.getStatus();
+        if (snapshot?.nearRocket) {
+          setRocketOpen(true);
+          setShopOpen(false);
+          setHelpOpen(false);
+        } else {
+          notify("Walk to your rocket on the orange pad, then press R.");
+        }
       } else if (/^Digit[1-6]$/.test(event.code)) {
         equipTool(Number(event.code.slice(5)) - 1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shopOpen, closeShop, openShop, sellLoad, equipTool]);
+  }, [shopOpen, closeShop, openShop, sellLoad, equipTool, rocketOpen, notify]);
 
   const buyTool = () => {
     const state = ecoRef.current;
@@ -305,6 +344,59 @@ export default function MarsGame() {
     notify("Cargo relay installed — full loads fly to the depot automatically.");
   };
 
+  const flyToEarth = () => {
+    const state = ecoRef.current;
+    if (state.atEarth) return;
+    const cost = earthFlightCost();
+    if (state.credits < cost) {
+      return notify(`Need ${money(cost)} for a flight to Earth.`);
+    }
+    dispatch({ type: "fly-to-earth" });
+    setShopOpen(false);
+    setRocketOpen(false);
+    notify("Hauler away. Welcome to the Earth orbital market.");
+  };
+
+  const returnToMars = () => {
+    dispatch({ type: "return-to-mars" });
+    notify("Back on Mars. Vacuums are shipping up to the station.");
+  };
+
+  const buyRobotVacuum = () => {
+    const state = ecoRef.current;
+    if (!state.atEarth) {
+      return notify("Robot vacuums are sold at the Earth market.");
+    }
+    const cost = robotVacuumCost();
+    if (state.credits < cost) {
+      return notify(`Need ${money(cost)} for a robot vacuum.`);
+    }
+    dispatch({ type: "buy-robot-vacuum" });
+    notify(`Robot vacuum #${state.robotVacuums + 1} bought — shipping to Mars.`);
+  };
+
+  const launchStationRocket = () => {
+    if (worldRef.current?.launchStationRocket()) {
+      notify("Station rocket away — vacuum dust is headed to Earth.");
+      return;
+    }
+    notify(
+      "No rocket ready — the hopper is empty or a launch is already underway.",
+    );
+  };
+
+  const boardRocket = () => {
+    if (ecoRef.current.atEarth) return;
+    const snapshot = worldRef.current?.getStatus();
+    if (!snapshot?.nearRocket) {
+      notify("Walk to your rocket on the orange pad, then press R.");
+      return;
+    }
+    setRocketOpen(true);
+    setShopOpen(false);
+    setHelpOpen(false);
+  };
+
   const unlockSector = (id: SectorId) => {
     const state = ecoRef.current;
     const def = SECTORS[id];
@@ -343,7 +435,14 @@ export default function MarsGame() {
     (sector) => (eco.clearCounts[sector.id] ?? 0) > 0,
   );
   const victoryOpen = allCleared && !victoryDismissed;
-  const modalOpen = introOpen || shopOpen || helpOpen || resetOpen || victoryOpen;
+  const modalOpen =
+    introOpen ||
+    shopOpen ||
+    helpOpen ||
+    resetOpen ||
+    victoryOpen ||
+    rocketOpen ||
+    eco.atEarth;
 
   useEffect(() => {
     worldRef.current?.setInputEnabled(!modalOpen);
@@ -358,6 +457,7 @@ export default function MarsGame() {
         status={status}
         onSell={sellLoad}
         onOpenShop={openShop}
+        onBoardRocket={boardRocket}
         onOpenHelp={() => {
           setHelpOpen(true);
         }}
@@ -380,10 +480,29 @@ export default function MarsGame() {
           onBuyDroneTuning={buyDroneTuning}
           onBuyCapsuleRefinery={buyCapsuleRefinery}
           onBuyCargoRelay={buyCargoRelay}
+          onFlyToEarth={flyToEarth}
           onUnlockSector={unlockSector}
           onTravel={travel}
         />
       )}
+
+      {eco.atEarth && (
+        <EarthMarket
+          eco={eco}
+          open={eco.atEarth}
+          onBuyVacuum={buyRobotVacuum}
+          onReturn={returnToMars}
+        />
+      )}
+
+      <RocketCockpit
+        eco={eco}
+        status={status}
+        open={rocketOpen && !eco.atEarth}
+        onClose={() => setRocketOpen(false)}
+        onLaunchCargo={launchStationRocket}
+        onFlyToEarth={flyToEarth}
+      />
 
       {/* Mission banner */}
       {banner && (
@@ -443,6 +562,14 @@ export default function MarsGame() {
               <b className="text-stone-100">B</b> opens the shop.
             </span>
           </li>
+          <li className="flex gap-3">
+            <span aria-hidden="true">🌍</span>
+            <span>
+              Later, fly to <b className="text-stone-100">Earth</b> from the
+              Sectors tab, buy robot vacuums, and watch their rockets dock from
+              your own cockpit.
+            </span>
+          </li>
         </ul>
         <p className="mt-3 rounded-xl border border-white/10 bg-white/5 p-2 text-[11px] text-stone-400">
           Desktop keyboard and mouse recommended. Everything works without
@@ -477,6 +604,14 @@ export default function MarsGame() {
             capsule touches down. Clear every patch in a sector to trigger a
             storm bonus.
           </p>
+          <p>
+            The Sectors tab has an <b className="text-stone-100">Earth Run</b>:
+            fly to the orbital market, buy robot vacuums, and they ship up to
+            the cargo station. Vacuums fill the station hopper, and when it is
+            full the station fires a rocket at Earth. Walk to your own rocket
+            and press <b className="text-stone-100">R</b> to sit in the cockpit
+            and watch the vacuum rockets dock.
+          </p>
           <p className="text-stone-400">
             Press <b className="text-stone-200">B</b> for the shop,{" "}
             <b className="text-stone-200">Shift</b> to sprint, and{" "}
@@ -501,6 +636,12 @@ export default function MarsGame() {
           </div>
           <div className="rounded-lg bg-white/5 p-2">
             🛒 <b className="text-stone-200">B</b> — open shop
+          </div>
+          <div className="rounded-lg bg-white/5 p-2">
+            🚀 <b className="text-stone-200">R</b> — board rocket
+          </div>
+          <div className="rounded-lg bg-white/5 p-2">
+            🌍 <b className="text-stone-200">Sectors</b> — Earth run
           </div>
         </div>
         <button
