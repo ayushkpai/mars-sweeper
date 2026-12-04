@@ -286,7 +286,7 @@ export default function Shop({
                   </div>
                 </div>
                 <BuyButton
-                  cost={bagCost(eco)}
+                  cost={bagCost()}
                   credits={eco.credits}
                   onClick={onBuyBag}
                 >
@@ -316,7 +316,7 @@ export default function Shop({
                   </div>
                 </div>
                 <BuyButton
-                  cost={magnetCost(eco)}
+                  cost={magnetCost()}
                   credits={eco.credits}
                   onClick={onBuyMagnet}
                 >
@@ -345,7 +345,7 @@ export default function Shop({
                   </div>
                 </div>
                 <BuyButton
-                  cost={marketCost(eco)}
+                  cost={marketCost()}
                   credits={eco.credits}
                   onClick={onBuyMarket}
                 >
@@ -391,7 +391,7 @@ export default function Shop({
                   />
                 </div>
                 <BuyButton
-                  cost={droneCost(eco)}
+                  cost={droneCost()}
                   credits={eco.credits}
                   onClick={onBuyDrone}
                 >

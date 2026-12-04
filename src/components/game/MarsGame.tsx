@@ -210,7 +210,7 @@ export default function MarsGame() {
 
   const buyBag = () => {
     const state = ecoRef.current;
-    const cost = bagCost(state);
+    const cost = bagCost();
     if (state.credits < cost) return notify(`Need ${money(cost)} for a bigger cargo bay.`);
     dispatch({ type: "buy-bag" });
     notify(`Cargo bay expanded to ${capacityOf(state) + 50}.`);
@@ -218,7 +218,7 @@ export default function MarsGame() {
 
   const buyMagnet = () => {
     const state = ecoRef.current;
-    const cost = magnetCost(state);
+    const cost = magnetCost();
     if (state.credits < cost) return notify(`Need ${money(cost)} to charge the magnet.`);
     dispatch({ type: "buy-magnet" });
     notify("Dust magnet charged. Sweeps pull harder.");
@@ -226,7 +226,7 @@ export default function MarsGame() {
 
   const buyMarket = () => {
     const state = ecoRef.current;
-    const cost = marketCost(state);
+    const cost = marketCost();
     if (state.credits < cost) return notify(`Need ${money(cost)} for a new contract.`);
     dispatch({ type: "buy-market" });
     notify("Contract signed. Dust prices up 10%.");
@@ -234,7 +234,7 @@ export default function MarsGame() {
 
   const buyDrone = () => {
     const state = ecoRef.current;
-    const cost = droneCost(state);
+    const cost = droneCost();
     if (state.credits < cost) return notify(`Need ${money(cost)} to deploy a drone.`);
     dispatch({ type: "buy-drone" });
     if (state.droneCount === 0) {

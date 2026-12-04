@@ -1,7 +1,11 @@
 import {
   BAG_BASE,
+  BAG_COST,
   BAG_STEP,
   BASE_PRICE,
+  DRONE_COST,
+  MAGNET_COST,
+  MARKET_COST,
   SECTORS,
   TOOLS,
 } from "./content";
@@ -73,17 +77,13 @@ export const marketMult = (state: EconomyState) =>
 export const powerOf = (state: EconomyState) =>
   currentTool(state).power * magnetMult(state);
 
-export const bagCost = (state: EconomyState) =>
-  Math.round(100 * Math.pow(1.7, state.bagLevel));
+export const bagCost = () => BAG_COST;
 
-export const magnetCost = (state: EconomyState) =>
-  Math.round(300 * Math.pow(2, state.magnetLevel));
+export const magnetCost = () => MAGNET_COST;
 
-export const marketCost = (state: EconomyState) =>
-  Math.round(500 * Math.pow(2.1, state.marketLevel));
+export const marketCost = () => MARKET_COST;
 
-export const droneCost = (state: EconomyState) =>
-  Math.round(400 * Math.pow(1.9, state.droneCount));
+export const droneCost = () => DRONE_COST;
 
 export const pricePerDust = (
   state: EconomyState,
@@ -145,19 +145,19 @@ export function economyReducer(
       return paid ? { ...paid, toolIndex: paid.toolIndex + 1 } : state;
     }
     case "buy-bag": {
-      const paid = spend(state, bagCost(state));
+      const paid = spend(state, bagCost());
       return paid ? { ...paid, bagLevel: paid.bagLevel + 1 } : state;
     }
     case "buy-magnet": {
-      const paid = spend(state, magnetCost(state));
+      const paid = spend(state, magnetCost());
       return paid ? { ...paid, magnetLevel: paid.magnetLevel + 1 } : state;
     }
     case "buy-market": {
-      const paid = spend(state, marketCost(state));
+      const paid = spend(state, marketCost());
       return paid ? { ...paid, marketLevel: paid.marketLevel + 1 } : state;
     }
     case "buy-drone": {
-      const paid = spend(state, droneCost(state));
+      const paid = spend(state, droneCost());
       return paid ? { ...paid, droneCount: paid.droneCount + 1 } : state;
     }
     case "unlock-sector": {

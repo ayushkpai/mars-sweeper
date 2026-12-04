@@ -34,6 +34,11 @@ export interface ToolDef {
 export const BASE_PRICE = 2.5;
 export const BAG_BASE = 80;
 export const BAG_STEP = 50;
+/** Repeatable upgrades keep a flat price at every level. */
+export const BAG_COST = 100;
+export const MAGNET_COST = 300;
+export const MARKET_COST = 500;
+export const DRONE_COST = 400;
 
 export const TOOLS: readonly ToolDef[] = [
   {
