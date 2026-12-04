@@ -13,7 +13,10 @@ import type { SectorId } from "./content";
 
 export interface EconomyState {
   credits: number;
+  /** Highest tool tier owned. */
   toolIndex: number;
+  /** Tool tier currently in hand (0..toolIndex). */
+  equippedTool: number;
   bagLevel: number;
   magnetLevel: number;
   marketLevel: number;
@@ -32,6 +35,7 @@ export type EconomyAction =
   | { type: "drone-delivery"; dust: number }
   | { type: "clear"; sectorId: SectorId }
   | { type: "buy-tool" }
+  | { type: "equip-tool"; index: number }
   | { type: "buy-bag" }
   | { type: "buy-magnet" }
   | { type: "buy-market" }
@@ -45,6 +49,7 @@ export function createInitialEconomy(): EconomyState {
   return {
     credits: 0,
     toolIndex: 0,
+    equippedTool: 0,
     bagLevel: 0,
     magnetLevel: 0,
     marketLevel: 0,
@@ -60,7 +65,7 @@ export function createInitialEconomy(): EconomyState {
 }
 
 export const currentTool = (state: EconomyState) =>
-  TOOLS[Math.min(state.toolIndex, TOOLS.length - 1)];
+  TOOLS[Math.min(state.equippedTool, state.toolIndex, TOOLS.length - 1)];
 
 export const nextTool = (state: EconomyState) =>
   state.toolIndex + 1 < TOOLS.length ? TOOLS[state.toolIndex + 1] : null;
@@ -142,7 +147,17 @@ export function economyReducer(
       const tool = nextTool(state);
       if (!tool) return state;
       const paid = spend(state, tool.cost);
-      return paid ? { ...paid, toolIndex: paid.toolIndex + 1 } : state;
+      return paid
+        ? {
+            ...paid,
+            toolIndex: paid.toolIndex + 1,
+            equippedTool: paid.toolIndex + 1,
+          }
+        : state;
+    }
+    case "equip-tool": {
+      if (action.index < 0 || action.index > state.toolIndex) return state;
+      return { ...state, equippedTool: action.index };
     }
     case "buy-bag": {
       const paid = spend(state, bagCost());

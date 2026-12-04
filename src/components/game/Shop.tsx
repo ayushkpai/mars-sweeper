@@ -24,6 +24,7 @@ interface ShopProps {
   eco: EconomyState;
   onClose: () => void;
   onBuyTool: () => void;
+  onEquipTool: (index: number) => void;
   onBuyBag: () => void;
   onBuyMagnet: () => void;
   onBuyMarket: () => void;
@@ -105,6 +106,7 @@ export default function Shop({
   eco,
   onClose,
   onBuyTool,
+  onEquipTool,
   onBuyBag,
   onBuyMagnet,
   onBuyMarket,
@@ -242,23 +244,50 @@ export default function Shop({
               )}
 
               <Card>
-                <p className="text-[10px] uppercase tracking-[0.16em] text-stone-500">
-                  Arsenal
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {TOOLS.map((item, index) => (
-                    <span
-                      key={item.id}
-                      className={[
-                        "rounded-full px-2 py-0.5 text-[11px]",
-                        index <= eco.toolIndex
-                          ? "bg-emerald-400/10 text-emerald-200"
-                          : "bg-white/5 text-stone-600",
-                      ].join(" ")}
-                    >
-                      {item.emoji} {item.name}
-                    </span>
-                  ))}
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-stone-500">
+                    Arsenal
+                  </p>
+                  <p className="text-[10px] text-stone-500">
+                    Click a tool or press 1–6
+                  </p>
+                </div>
+                <div className="mt-2 space-y-1.5">
+                  {TOOLS.map((item, index) => {
+                    const owned = index <= eco.toolIndex;
+                    const equipped = index === eco.equippedTool;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={!owned}
+                        onClick={() => onEquipTool(index)}
+                        className={[
+                          "flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-[11px] transition",
+                          equipped
+                            ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-100"
+                            : owned
+                              ? "border-white/10 bg-white/[0.03] text-stone-200 hover:border-orange-400/30 hover:bg-orange-500/10"
+                              : "cursor-not-allowed border-white/5 bg-white/[0.02] text-stone-600",
+                        ].join(" ")}
+                      >
+                        <span>
+                          {item.emoji} {item.name}
+                        </span>
+                        <span
+                          className={
+                            equipped
+                              ? "text-[10px] font-semibold text-emerald-300"
+                              : owned
+                                ? "text-[10px] text-stone-400"
+                                : "text-[10px] text-stone-600"
+                          }
+                        >
+                          {equipped ? "In hand" : owned ? "Equip" : "Locked"}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </Card>
             </>

@@ -249,6 +249,10 @@ export default function Hud({
           <span>
             <b className="text-stone-300">E</b> sell
           </span>
+          <span className="text-stone-700">·</span>
+          <span>
+            <b className="text-stone-300">1–6</b> tools
+          </span>
         </div>
       </div>
     </div>

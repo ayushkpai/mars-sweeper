@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { SECTORS, SECTOR_LIST } from "@/game/content";
+import { SECTORS, SECTOR_LIST, TOOLS } from "@/game/content";
 import type { SectorId } from "@/game/content";
 import {
   bagCost,
@@ -107,7 +107,7 @@ export default function MarsGame() {
       const state = ecoRef.current;
       world.configure({
         sector: SECTORS[state.sectorId],
-        toolIndex: state.toolIndex,
+        toolIndex: state.equippedTool,
         power: powerOf(state),
         capacity: capacityOf(state),
         droneCount: state.droneCount,
@@ -129,7 +129,7 @@ export default function MarsGame() {
     if (!world || !worldReady) return;
     world.configure({
       sector: SECTORS[eco.sectorId],
-      toolIndex: eco.toolIndex,
+      toolIndex: eco.equippedTool,
       power: powerOf(eco),
       capacity: capacityOf(eco),
       droneCount: eco.droneCount,
@@ -176,6 +176,17 @@ export default function MarsGame() {
     setHelpOpen(false);
   }, []);
 
+  const equipTool = useCallback(
+    (index: number) => {
+      const state = ecoRef.current;
+      if (index === state.equippedTool) return;
+      if (index < 0 || index > state.toolIndex) return;
+      dispatch({ type: "equip-tool", index });
+      notify(`${TOOLS[index].name} equipped.`);
+    },
+    [notify],
+  );
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat) return;
@@ -190,11 +201,13 @@ export default function MarsGame() {
         sellLoad();
       } else if (event.code === "KeyH") {
         setHelpOpen(true);
+      } else if (/^Digit[1-6]$/.test(event.code)) {
+        equipTool(Number(event.code.slice(5)) - 1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shopOpen, closeShop, openShop, sellLoad]);
+  }, [shopOpen, closeShop, openShop, sellLoad, equipTool]);
 
   const buyTool = () => {
     const state = ecoRef.current;
@@ -311,6 +324,7 @@ export default function MarsGame() {
           eco={eco}
           onClose={closeShop}
           onBuyTool={buyTool}
+          onEquipTool={equipTool}
           onBuyBag={buyBag}
           onBuyMagnet={buyMagnet}
           onBuyMarket={buyMarket}
@@ -430,6 +444,12 @@ export default function MarsGame() {
           </div>
           <div className="rounded-lg bg-white/5 p-2">
             💰 <b className="text-stone-200">E</b> — sell at depot
+          </div>
+          <div className="rounded-lg bg-white/5 p-2">
+            🔧 <b className="text-stone-200">1–6</b> — switch owned tool
+          </div>
+          <div className="rounded-lg bg-white/5 p-2">
+            🛒 <b className="text-stone-200">B</b> — open shop
           </div>
         </div>
         <button
