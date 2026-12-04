@@ -1,13 +1,18 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { DRONE_CAPSULE, DRONE_RATE, SECTOR_LIST, SECTORS, TOOLS } from "@/game/content";
+import { DRONE_CAPSULE, SECTOR_LIST, SECTORS, TOOLS } from "@/game/content";
 import type { SectorId } from "@/game/content";
 import {
   bagCost,
   capacityOf,
+  capsuleMult,
+  capsuleRefineryCost,
+  cargoRelayCost,
   currentTool,
   droneCost,
+  droneRate,
+  droneTuningCost,
   magnetCost,
   marketCost,
   nextTool,
@@ -17,7 +22,7 @@ import {
 import type { EconomyState } from "@/game/economy";
 import { money } from "@/game/format";
 
-type Tab = "tools" | "upgrades" | "drones" | "sectors";
+type Tab = "tools" | "upgrades" | "automation" | "sectors";
 
 interface ShopProps {
   open: boolean;
@@ -29,6 +34,9 @@ interface ShopProps {
   onBuyMagnet: () => void;
   onBuyMarket: () => void;
   onBuyDrone: () => void;
+  onBuyDroneTuning: () => void;
+  onBuyCapsuleRefinery: () => void;
+  onBuyCargoRelay: () => void;
   onUnlockSector: (id: SectorId) => void;
   onTravel: (id: SectorId) => void;
 }
@@ -36,7 +44,7 @@ interface ShopProps {
 const TABS: { id: Tab; label: string }[] = [
   { id: "tools", label: "Tools" },
   { id: "upgrades", label: "Upgrades" },
-  { id: "drones", label: "Drones" },
+  { id: "automation", label: "Automation" },
   { id: "sectors", label: "Sectors" },
 ];
 
@@ -111,6 +119,9 @@ export default function Shop({
   onBuyMagnet,
   onBuyMarket,
   onBuyDrone,
+  onBuyDroneTuning,
+  onBuyCapsuleRefinery,
+  onBuyCargoRelay,
   onUnlockSector,
   onTravel,
 }: ShopProps) {
@@ -384,7 +395,7 @@ export default function Shop({
             </>
           )}
 
-          {tab === "drones" && (
+          {tab === "automation" && (
             <>
               <Card highlight>
                 <div className="flex items-start gap-3">
@@ -405,18 +416,24 @@ export default function Shop({
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <Stat label="Per drone" value={`${DRONE_RATE} dust/s`} />
+                  <Stat
+                    label="Per drone"
+                    value={`${droneRate(eco).toFixed(1)} dust/s`}
+                  />
                   <Stat
                     label="Capsule"
-                    value={`${DRONE_CAPSULE} dust`}
+                    value={`${Math.round(DRONE_CAPSULE * capsuleMult(eco))} dust`}
                   />
                   <Stat
                     label="Fleet sweep"
-                    value={`${(eco.droneCount * DRONE_RATE).toFixed(0)} dust/s`}
+                    value={`${(eco.droneCount * droneRate(eco)).toFixed(0)} dust/s`}
                   />
                   <Stat
-                    label="Auto-sell"
-                    value={`${money(eco.droneCount * DRONE_RATE * pricePerDust(eco))}/s`}
+                    label="Capsule value"
+                    value={money(
+                      Math.round(DRONE_CAPSULE * capsuleMult(eco)) *
+                        pricePerDust(eco),
+                    )}
                   />
                 </div>
                 <BuyButton
@@ -429,11 +446,110 @@ export default function Shop({
               </Card>
 
               <Card>
+                <div className="flex items-start gap-3">
+                  <span className="text-2xl" aria-hidden="true">
+                    ⚙️
+                  </span>
+                  <div className="flex-1">
+                    <h3 className="text-sm font-semibold">
+                      Drone Tuning{" "}
+                      <span className="text-stone-500">
+                        Lv {eco.droneTuning}
+                      </span>
+                    </h3>
+                    <p className="mt-1 text-xs text-stone-400">
+                      Rebalance the fleet&apos;s rotors for faster dust pickup.
+                    </p>
+                    <p className="mt-2 text-xs text-stone-300">
+                      Each level: <b>+20% drone speed</b>
+                    </p>
+                  </div>
+                </div>
+                <BuyButton
+                  cost={droneTuningCost()}
+                  credits={eco.credits}
+                  onClick={onBuyDroneTuning}
+                >
+                  Tune drones
+                </BuyButton>
+              </Card>
+
+              <Card>
+                <div className="flex items-start gap-3">
+                  <span className="text-2xl" aria-hidden="true">
+                    🏭
+                  </span>
+                  <div className="flex-1">
+                    <h3 className="text-sm font-semibold">
+                      Capsule Refinery{" "}
+                      <span className="text-stone-500">
+                        Lv {eco.capsuleRefinery}
+                      </span>
+                    </h3>
+                    <p className="mt-1 text-xs text-stone-400">
+                      Refine capsule payloads before they land for a richer
+                      payout.
+                    </p>
+                    <p className="mt-2 text-xs text-stone-300">
+                      Each level: <b>+15% capsule value</b>
+                    </p>
+                  </div>
+                </div>
+                <BuyButton
+                  cost={capsuleRefineryCost()}
+                  credits={eco.credits}
+                  onClick={onBuyCapsuleRefinery}
+                >
+                  Build refinery
+                </BuyButton>
+              </Card>
+
+              <Card>
+                <div className="flex items-start gap-3">
+                  <span className="text-2xl" aria-hidden="true">
+                    🚚
+                  </span>
+                  <div className="flex-1">
+                    <h3 className="text-sm font-semibold">
+                      Cargo Relay{" "}
+                      <span
+                        className={
+                          eco.cargoRelay
+                            ? "text-emerald-300"
+                            : "text-stone-500"
+                        }
+                      >
+                        {eco.cargoRelay ? "Installed" : "Locked"}
+                      </span>
+                    </h3>
+                    <p className="mt-1 text-xs text-stone-400">
+                      A guided hauler that flies your full cargo bay to the
+                      depot the moment it fills. You never have to walk back.
+                    </p>
+                  </div>
+                </div>
+                {eco.cargoRelay ? (
+                  <p className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 px-3 py-2 text-xs text-emerald-200">
+                    Relay online — full loads sell themselves on arrival.
+                  </p>
+                ) : (
+                  <BuyButton
+                    cost={cargoRelayCost()}
+                    credits={eco.credits}
+                    onClick={onBuyCargoRelay}
+                  >
+                    Install relay
+                  </BuyButton>
+                )}
+              </Card>
+
+              <Card>
                 <p className="text-sm font-semibold">Automation tips</p>
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-stone-400">
                   <li>Drones keep cleaning while you haul loads to the depot.</li>
                   <li>Capsules only pay out when they land at the drone depot.</li>
                   <li>They help finish a sector, which pays a storm bonus.</li>
+                  <li>The cargo relay sells a full bay for you on touchdown.</li>
                 </ul>
                 {eco.droneEarned > 0 && (
                   <p className="mt-3 rounded-xl border border-violet-400/20 bg-violet-400/5 px-3 py-2 text-xs text-violet-200">

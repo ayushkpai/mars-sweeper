@@ -3,7 +3,11 @@ import {
   BAG_COST,
   BAG_STEP,
   BASE_PRICE,
+  CAPSULE_REFINERY_COST,
+  CARGO_RELAY_COST,
   DRONE_COST,
+  DRONE_RATE,
+  DRONE_TUNING_COST,
   MAGNET_COST,
   MARKET_COST,
   SECTORS,
@@ -21,6 +25,9 @@ export interface EconomyState {
   magnetLevel: number;
   marketLevel: number;
   droneCount: number;
+  droneTuning: number;
+  capsuleRefinery: number;
+  cargoRelay: boolean;
   sectorId: SectorId;
   unlocked: SectorId[];
   clearCounts: Partial<Record<SectorId, number>>;
@@ -40,6 +47,9 @@ export type EconomyAction =
   | { type: "buy-magnet" }
   | { type: "buy-market" }
   | { type: "buy-drone" }
+  | { type: "buy-drone-tuning" }
+  | { type: "buy-capsule-refinery" }
+  | { type: "buy-cargo-relay" }
   | { type: "unlock-sector"; id: SectorId }
   | { type: "travel"; id: SectorId }
   | { type: "dismiss-tutorial" }
@@ -54,6 +64,9 @@ export function createInitialEconomy(): EconomyState {
     magnetLevel: 0,
     marketLevel: 0,
     droneCount: 0,
+    droneTuning: 0,
+    capsuleRefinery: 0,
+    cargoRelay: false,
     sectorId: "landing",
     unlocked: ["landing"],
     clearCounts: {},
@@ -90,6 +103,18 @@ export const marketCost = () => MARKET_COST;
 
 export const droneCost = () => DRONE_COST;
 
+export const droneTuningCost = () => DRONE_TUNING_COST;
+
+export const capsuleRefineryCost = () => CAPSULE_REFINERY_COST;
+
+export const cargoRelayCost = () => CARGO_RELAY_COST;
+
+export const droneRate = (state: EconomyState) =>
+  DRONE_RATE * (1 + 0.2 * state.droneTuning);
+
+export const capsuleMult = (state: EconomyState) =>
+  1 + 0.15 * state.capsuleRefinery;
+
 export const pricePerDust = (
   state: EconomyState,
   sectorId: SectorId = state.sectorId,
@@ -117,7 +142,9 @@ export function economyReducer(
     }
     case "drone-delivery": {
       if (action.dust <= 0) return state;
-      const value = Math.floor(action.dust * pricePerDust(state));
+      const value = Math.floor(
+        action.dust * pricePerDust(state) * capsuleMult(state),
+      );
       return {
         ...state,
         credits: state.credits + value,
@@ -174,6 +201,21 @@ export function economyReducer(
     case "buy-drone": {
       const paid = spend(state, droneCost());
       return paid ? { ...paid, droneCount: paid.droneCount + 1 } : state;
+    }
+    case "buy-drone-tuning": {
+      const paid = spend(state, droneTuningCost());
+      return paid ? { ...paid, droneTuning: paid.droneTuning + 1 } : state;
+    }
+    case "buy-capsule-refinery": {
+      const paid = spend(state, capsuleRefineryCost());
+      return paid
+        ? { ...paid, capsuleRefinery: paid.capsuleRefinery + 1 }
+        : state;
+    }
+    case "buy-cargo-relay": {
+      if (state.cargoRelay) return state;
+      const paid = spend(state, cargoRelayCost());
+      return paid ? { ...paid, cargoRelay: true } : state;
     }
     case "unlock-sector": {
       if (state.unlocked.includes(action.id)) return state;

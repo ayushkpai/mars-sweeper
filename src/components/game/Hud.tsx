@@ -149,6 +149,9 @@ export default function Hud({
                 {status.capsules === 1 ? "" : "s"} inbound
               </span>
             )}
+            {status.relayActive && (
+              <span className="text-cyan-300"> · relay online</span>
+            )}
             {" "}· Bag {formatDust(capacityOf(eco))}
           </div>
         </div>
@@ -185,7 +188,9 @@ export default function Hud({
               </span>
               <span className={bagFull ? "text-red-300" : "text-stone-500"}>
                 {bagFull
-                  ? "FULL — sell at the depot"
+                  ? status.relayActive
+                    ? "FULL — relay is flying it out"
+                    : "FULL — sell at the depot"
                   : `${formatDust(Math.max(0, status.capacity - status.carried))} free`}
               </span>
             </div>

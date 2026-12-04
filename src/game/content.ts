@@ -39,6 +39,9 @@ export const BAG_COST = 100;
 export const MAGNET_COST = 300;
 export const MARKET_COST = 500;
 export const DRONE_COST = 400;
+export const DRONE_TUNING_COST = 750;
+export const CAPSULE_REFINERY_COST = 900;
+export const CARGO_RELAY_COST = 2500;
 
 export const TOOLS: readonly ToolDef[] = [
   {

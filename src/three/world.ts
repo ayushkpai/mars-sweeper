@@ -34,6 +34,9 @@ export interface WorldConfig {
   power: number;
   capacity: number;
   droneCount: number;
+  droneRate: number;
+  capsuleValue: number;
+  autoHaul: boolean;
   price: number;
 }
 
@@ -49,11 +52,13 @@ export interface WorldStatus {
   sweeping: boolean;
   drones: number;
   capsules: number;
+  relayActive: boolean;
 }
 
 export interface WorldOptions {
   onCleared: () => void;
   onDroneDelivery: (dust: number) => void;
+  onCargoDelivery: (dust: number) => void;
 }
 
 export interface World {
@@ -100,6 +105,15 @@ interface CreditPopup {
   life: number;
 }
 
+interface RelayFlight {
+  from: THREE.Vector3;
+  control: THREE.Vector3;
+  to: THREE.Vector3;
+  t: number;
+  duration: number;
+  dust: number;
+}
+
 export function createWorld(
   container: HTMLElement,
   options: WorldOptions,
@@ -133,6 +147,9 @@ export function createWorld(
     power: TOOLS[0].power,
     capacity: 80,
     droneCount: 0,
+    droneRate: DRONE_RATE,
+    capsuleValue: 1,
+    autoHaul: false,
     price: 2.5,
   };
   let currentSectorId = config.sector.id;
@@ -422,7 +439,14 @@ export function createWorld(
 
   const creditPopups: CreditPopup[] = [];
 
-  function spawnCreditPopup(value: number) {
+  function spawnCreditPopup(
+    value: number,
+    x = DRONE_PAD_X,
+    y = dronePadY + 2.4,
+    z = DRONE_PAD_Z,
+    color = "#f3e8ff",
+    glow = "#a855f7",
+  ) {
     const canvas = document.createElement("canvas");
     canvas.width = 256;
     canvas.height = 128;
@@ -431,9 +455,9 @@ export function createWorld(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "bold 58px system-ui, sans-serif";
-    ctx.shadowColor = "#a855f7";
+    ctx.shadowColor = glow;
     ctx.shadowBlur = 20;
-    ctx.fillStyle = "#f3e8ff";
+    ctx.fillStyle = color;
     ctx.fillText(`+$${value.toLocaleString("en-US")}`, 128, 64);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -445,7 +469,7 @@ export function createWorld(
       }),
     );
     sprite.scale.set(4, 2, 1);
-    sprite.position.set(DRONE_PAD_X, dronePadY + 2.4, DRONE_PAD_Z);
+    sprite.position.set(x, y, z);
     scene.add(sprite);
     creditPopups.push({ sprite, life: 1.6 });
   }
@@ -695,6 +719,47 @@ export function createWorld(
       });
     }
   }
+
+  /* ---------------------------------------------------------------- */
+  /* Cargo relay                                                       */
+  /* ---------------------------------------------------------------- */
+
+  const relayGroup = new THREE.Group();
+  relayGroup.name = "cargo-relay";
+  relayGroup.visible = false;
+  {
+    const body = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.4, 0),
+      new THREE.MeshStandardMaterial({
+        color: "#d8f7ff",
+        emissive: "#22d3ee",
+        emissiveIntensity: 1.2,
+        roughness: 0.3,
+        metalness: 0.6,
+      }),
+    );
+    relayGroup.add(body);
+    const crate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.52, 0.4, 0.52),
+      new THREE.MeshStandardMaterial({
+        color: "#b45309",
+        roughness: 0.6,
+        metalness: 0.25,
+      }),
+    );
+    crate.position.y = -0.54;
+    relayGroup.add(crate);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.58, 0.045, 8, 28),
+      new THREE.MeshBasicMaterial({ color: "#67e8f9" }),
+    );
+    halo.rotation.x = Math.PI / 2;
+    relayGroup.add(halo);
+  }
+  scene.add(relayGroup);
+
+  let relayFlight: RelayFlight | null = null;
+  let depotPulse = 0;
 
   /* ---------------------------------------------------------------- */
   /* Player state and input                                            */
@@ -950,7 +1015,9 @@ export function createWorld(
         capsule.position.set(0, -0.42, 0);
 
         padPulse = 1;
-        const value = Math.round(flight.dust * config.price);
+        const value = Math.round(
+          flight.dust * config.price * config.capsuleValue,
+        );
         if (value >= 1) spawnCreditPopup(value);
         options.onDroneDelivery(flight.dust);
         drone.flight = null;
@@ -995,6 +1062,77 @@ export function createWorld(
         material.dispose();
         creditPopups.splice(i, 1);
       }
+    }
+  }
+
+  function launchRelay() {
+    if (carried < 1) return;
+    camera.getWorldDirection(forward);
+    const from = camera.position
+      .clone()
+      .addScaledVector(forward, 1.1)
+      .add(new THREE.Vector3(0, -0.75, 0));
+    const to = new THREE.Vector3(DEPOT_X, depotY + 2.1, DEPOT_Z);
+    const distance = Math.hypot(to.x - from.x, to.z - from.z);
+    const control = from.clone().lerp(to, 0.5);
+    control.y = Math.max(from.y, to.y) + 3 + distance * 0.12;
+
+    relayGroup.position.copy(from);
+    relayGroup.visible = true;
+    relayFlight = {
+      from,
+      control,
+      to,
+      t: 0,
+      duration: THREE.MathUtils.clamp(distance / 14 + 1, 1.2, 3.4),
+      dust: carried,
+    };
+    carried = 0;
+  }
+
+  function updateRelay(dt: number, time: number) {
+    if (!relayFlight) {
+      if (config.autoHaul && carried >= Math.max(1, capacity - 0.5)) {
+        launchRelay();
+      }
+      return;
+    }
+
+    const flight = relayFlight;
+    flight.t = Math.min(1, flight.t + dt / flight.duration);
+    const t = flight.t;
+    const inv = 1 - t;
+    relayGroup.position.set(
+      inv * inv * flight.from.x +
+        2 * inv * t * flight.control.x +
+        t * t * flight.to.x,
+      inv * inv * flight.from.y +
+        2 * inv * t * flight.control.y +
+        t * t * flight.to.y,
+      inv * inv * flight.from.z +
+        2 * inv * t * flight.control.z +
+        t * t * flight.to.z,
+    );
+    relayGroup.rotation.y += dt * 2.6;
+    relayGroup.rotation.z = Math.sin(time * 3) * 0.12;
+
+    if (t >= 1) {
+      relayGroup.visible = false;
+      relayGroup.rotation.z = 0;
+      depotPulse = 1;
+      const value = Math.round(flight.dust * config.price);
+      if (value >= 1) {
+        spawnCreditPopup(
+          value,
+          DEPOT_X,
+          depotY + 2.6,
+          DEPOT_Z,
+          "#cffafe",
+          "#22d3ee",
+        );
+      }
+      options.onCargoDelivery(flight.dust);
+      relayFlight = null;
     }
   }
 
@@ -1054,7 +1192,7 @@ export function createWorld(
           const room = drone.capacity - drone.cargo;
           const take = Math.min(
             target.dust,
-            share * DRONE_RATE * dt,
+            share * config.droneRate * dt,
             room,
             Math.max(0, remainingDust),
           );
@@ -1233,9 +1371,14 @@ export function createWorld(
 
     updateDrones(dt, time);
     updateDroneDepot(dt, time);
+    updateRelay(dt, time);
     updateCreditPopups(dt);
-    ring.rotation.z += dt * 0.4;
-    beacon.intensity = 45 + Math.sin(time * 3) * 12;
+    depotPulse = Math.max(0, depotPulse - dt * 1.1);
+    ring.rotation.z += dt * (0.4 + depotPulse * 2.2);
+    ring.scale.setScalar(1 + depotPulse * 0.12);
+    glowMaterial.opacity =
+      0.55 + Math.sin(time * 2.2) * 0.12 + depotPulse * 0.3;
+    beacon.intensity = 45 + Math.sin(time * 3) * 12 + depotPulse * 40;
 
     renderer.render(scene, camera);
   }
@@ -1294,6 +1437,7 @@ export function createWorld(
         (count, drone) => count + (drone.flight ? 1 : 0),
         0,
       ),
+      relayActive: config.autoHaul,
     };
   }
 
@@ -1307,6 +1451,12 @@ export function createWorld(
     spawnDust(config.sector);
     resetPlayer();
     carried = 0;
+    if (relayFlight) {
+      relayFlight = null;
+      relayGroup.visible = false;
+      relayGroup.rotation.z = 0;
+    }
+    depotPulse = 0;
   }
 
   function dispose() {

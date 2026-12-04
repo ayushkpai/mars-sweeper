@@ -12,8 +12,13 @@ import type { SectorId } from "@/game/content";
 import {
   bagCost,
   capacityOf,
+  capsuleMult,
+  cargoRelayCost,
+  capsuleRefineryCost,
   createInitialEconomy,
   droneCost,
+  droneRate,
+  droneTuningCost,
   economyReducer,
   magnetCost,
   marketCost,
@@ -44,6 +49,7 @@ const EMPTY_STATUS: WorldStatus = {
   sweeping: false,
   drones: 0,
   capsules: 0,
+  relayActive: false,
 };
 
 export default function MarsGame() {
@@ -102,6 +108,9 @@ export default function MarsGame() {
         onDroneDelivery: (dust) => {
           dispatch({ type: "drone-delivery", dust });
         },
+        onCargoDelivery: (dust) => {
+          dispatch({ type: "sell", amount: dust });
+        },
       });
 
       const state = ecoRef.current;
@@ -111,6 +120,9 @@ export default function MarsGame() {
         power: powerOf(state),
         capacity: capacityOf(state),
         droneCount: state.droneCount,
+        droneRate: droneRate(state),
+        capsuleValue: capsuleMult(state),
+        autoHaul: state.cargoRelay,
         price: pricePerDust(state),
       });
       worldRef.current = world;
@@ -133,6 +145,9 @@ export default function MarsGame() {
       power: powerOf(eco),
       capacity: capacityOf(eco),
       droneCount: eco.droneCount,
+      droneRate: droneRate(eco),
+      capsuleValue: capsuleMult(eco),
+      autoHaul: eco.cargoRelay,
       price: pricePerDust(eco),
     });
   }, [worldReady, eco]);
@@ -257,6 +272,39 @@ export default function MarsGame() {
     }
   };
 
+  const buyDroneTuning = () => {
+    const state = ecoRef.current;
+    const cost = droneTuningCost();
+    if (state.credits < cost) {
+      return notify(`Need ${money(cost)} for drone tuning.`);
+    }
+    dispatch({ type: "buy-drone-tuning" });
+    notify(`Drone tuning ${state.droneTuning + 1} installed — 20% faster sweeps.`);
+  };
+
+  const buyCapsuleRefinery = () => {
+    const state = ecoRef.current;
+    const cost = capsuleRefineryCost();
+    if (state.credits < cost) {
+      return notify(`Need ${money(cost)} for the capsule refinery.`);
+    }
+    dispatch({ type: "buy-capsule-refinery" });
+    notify(
+      `Capsule refinery ${state.capsuleRefinery + 1} online — +15% capsule value.`,
+    );
+  };
+
+  const buyCargoRelay = () => {
+    const state = ecoRef.current;
+    if (state.cargoRelay) return;
+    const cost = cargoRelayCost();
+    if (state.credits < cost) {
+      return notify(`Need ${money(cost)} for the cargo relay.`);
+    }
+    dispatch({ type: "buy-cargo-relay" });
+    notify("Cargo relay installed — full loads fly to the depot automatically.");
+  };
+
   const unlockSector = (id: SectorId) => {
     const state = ecoRef.current;
     const def = SECTORS[id];
@@ -329,6 +377,9 @@ export default function MarsGame() {
           onBuyMagnet={buyMagnet}
           onBuyMarket={buyMarket}
           onBuyDrone={buyDrone}
+          onBuyDroneTuning={buyDroneTuning}
+          onBuyCapsuleRefinery={buyCapsuleRefinery}
+          onBuyCargoRelay={buyCargoRelay}
           onUnlockSector={unlockSector}
           onTravel={travel}
         />
