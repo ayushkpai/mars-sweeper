@@ -3,11 +3,12 @@
 import { useState, type ReactNode } from "react";
 import {
   DRONE_CAPSULE,
-  EARTH_FLIGHT_COST,
   ROBOT_VACUUM_COST,
   SECTOR_LIST,
   SECTORS,
   TOOLS,
+  VACUUM_CAPACITY,
+  VACUUM_RATE,
 } from "@/game/content";
 import type { SectorId } from "@/game/content";
 import {
@@ -25,9 +26,9 @@ import {
   nextTool,
   powerOf,
   pricePerDust,
-  stationCapacity,
   stationCost,
   stationCountOf,
+  stationPremium,
 } from "@/game/economy";
 import type { EconomyState } from "@/game/economy";
 import { money } from "@/game/format";
@@ -48,7 +49,7 @@ interface ShopProps {
   onBuyCapsuleRefinery: () => void;
   onBuyCargoRelay: () => void;
   onBuyStation: () => void;
-  onFlyToEarth: () => void;
+  onBuyVacuum: () => void;
   onUnlockSector: (id: SectorId) => void;
   onTravel: (id: SectorId) => void;
 }
@@ -135,7 +136,7 @@ export default function Shop({
   onBuyCapsuleRefinery,
   onBuyCargoRelay,
   onBuyStation,
-  onFlyToEarth,
+  onBuyVacuum,
   onUnlockSector,
   onTravel,
 }: ShopProps) {
@@ -521,28 +522,72 @@ export default function Shop({
               <Card>
                 <div className="flex items-start gap-3">
                   <span className="text-2xl" aria-hidden="true">
+                    🤖
+                  </span>
+                  <div className="flex-1">
+                    <h3 className="text-sm font-semibold">
+                      Robot Vacuums{" "}
+                      <span className="text-stone-500">
+                        ×{eco.robotVacuums}
+                      </span>
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-stone-400">
+                      Self-driving vacuums that sweep Mars like drones. When a
+                      bin fills, they dock at a robot station and auto-sell
+                      their load — no cargo space or depot trip needed. Your
+                      first vacuum brings your first station online.
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <Stat
+                        label="Per vacuum"
+                        value={`${VACUUM_RATE} dust/s`}
+                      />
+                      <Stat
+                        label="Bin"
+                        value={`${VACUUM_CAPACITY} dust`}
+                      />
+                      <Stat
+                        label="Fleet sweep"
+                        value={`${(eco.robotVacuums * VACUUM_RATE).toFixed(0)} dust/s`}
+                      />
+                      <Stat
+                        label="Station payout"
+                        value={`+${Math.round((stationPremium() - 1) * 100)}%`}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <BuyButton
+                  cost={ROBOT_VACUUM_COST}
+                  credits={eco.credits}
+                  onClick={onBuyVacuum}
+                >
+                  Deploy robot vacuum
+                </BuyButton>
+              </Card>
+
+              <Card>
+                <div className="flex items-start gap-3">
+                  <span className="text-2xl" aria-hidden="true">
                     🛰️
                   </span>
                   <div className="flex-1">
                     <h3 className="text-sm font-semibold">
-                      Cargo Stations{" "}
+                      Robot Stations{" "}
                       <span className="text-stone-500">
                         ×{stationCountOf(eco)}
                       </span>
                     </h3>
                     <p className="mt-1 text-xs text-stone-400">
-                      Each orbital station docks robot vacuums, holds its own
-                      dust hopper, and fires rockets to Earth independently.
-                    </p>
-                    <p className="mt-2 text-xs text-stone-300">
-                      Capacity: <b>{stationCapacity()} dust</b> per station
+                      Extra docking stations spread your vacuums across Mars.
+                      Bins auto-sell the moment a vacuum docks.
                     </p>
                   </div>
                 </div>
                 {eco.robotVacuums <= 0 ? (
                   <p className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-400/5 px-3 py-2 text-xs text-cyan-100">
-                    Your first station comes online when you buy a robot vacuum
-                    at the Earth market.
+                    Your first station comes online when you deploy a robot
+                    vacuum above.
                   </p>
                 ) : (
                   <BuyButton
@@ -550,7 +595,7 @@ export default function Shop({
                     credits={eco.credits}
                     onClick={onBuyStation}
                   >
-                    Add cargo station
+                    Add robot station
                   </BuyButton>
                 )}
               </Card>
@@ -601,6 +646,10 @@ export default function Shop({
                   <li>Capsules only pay out when they land at the drone depot.</li>
                   <li>They help finish a sector, which pays a storm bonus.</li>
                   <li>The cargo relay sells a full bay for you on touchdown.</li>
+                  <li>
+                    Robot vacuums return to a robot station and pay out on
+                    docking, just like drone capsules.
+                  </li>
                 </ul>
                 {eco.droneEarned > 0 && (
                   <p className="mt-3 rounded-xl border border-violet-400/20 bg-violet-400/5 px-3 py-2 text-xs text-violet-200">
@@ -614,47 +663,6 @@ export default function Shop({
 
           {tab === "sectors" && (
             <>
-              <Card highlight>
-                <div className="flex items-start gap-3">
-                  <span className="text-3xl" aria-hidden="true">
-                    🌍
-                  </span>
-                  <div className="flex-1">
-                    <h3 className="text-sm font-semibold">Earth Run</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-stone-400">
-                      Fly the hauler to Earth and visit the orbital market.
-                      Robot vacuums are sold there and shipped up to your
-                      station on Mars.
-                    </p>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <Stat
-                        label="Vacuums"
-                        value={`${eco.robotVacuums} owned`}
-                      />
-                      <Stat
-                        label="Earth trips"
-                        value={`${eco.earthTrips}`}
-                      />
-                      <Stat
-                        label="Stations"
-                        value={`${stationCountOf(eco)} built`}
-                      />
-                    </div>
-                  </div>
-                </div>
-                <p className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-400/5 px-3 py-2 text-[11px] text-cyan-100">
-                  Vacuums {money(ROBOT_VACUUM_COST)} each · stations{" "}
-                  {money(stationCost())} · +35% Earth premium
-                </p>
-                <BuyButton
-                  cost={EARTH_FLIGHT_COST}
-                  credits={eco.credits}
-                  onClick={onFlyToEarth}
-                >
-                  Fly to Earth
-                </BuyButton>
-              </Card>
-
               {SECTOR_LIST.map((sector) => {
                 const unlocked = eco.unlocked.includes(sector.id);
                 const isCurrent = eco.sectorId === sector.id;

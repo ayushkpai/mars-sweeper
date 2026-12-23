@@ -195,21 +195,18 @@ export const DRONE_CAPSULE = 28;
 /** Dust units per second swept by a single drone. */
 export const DRONE_RATE = 4.5;
 
-/** Earth market run + robot vacuum automation. */
-export const EARTH_FLIGHT_COST = 5000;
+/** Robot vacuum + robot docking station automation. */
 export const ROBOT_VACUUM_COST = 1500;
-/** Additional orbital cargo stations can be bought after the first vacuum. */
+/** Additional robot docking stations can be bought after the first vacuum. */
 export const STATION_COST = 2500;
 /** Dust a single robot vacuum carries before returning to the station. */
 export const VACUUM_CAPACITY = 22;
 /** Dust units per second swept by a single robot vacuum. */
 export const VACUUM_RATE = 3.2;
-/** Dust a single orbital station holds before it fires a rocket at Earth. */
-export const STATION_CAPACITY = 180;
-/** Earth pays a premium for station-launched regolith. */
-export const EARTH_PREMIUM = 1.35;
+/** Robot stations pay a premium for vacuum bin deliveries. */
+export const STATION_PREMIUM = 1.35;
 export const STATION_POSITION = { x: -19, z: -3 };
-/** Where each orbital cargo station is built on the surface. */
+/** Where each robot docking station is built on the surface. */
 export const STATION_LAYOUT = [
   STATION_POSITION,
   { x: -30, z: -11 },
@@ -220,5 +217,3 @@ export const STATION_LAYOUT = [
   { x: -26, z: 12 },
   { x: -7, z: 2 },
 ] as const;
-export const PLAYER_ROCKET_POSITION = { x: -19, z: 8 };
-export const ROCKET_RANGE = 4.5;

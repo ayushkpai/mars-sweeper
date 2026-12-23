@@ -8,14 +8,12 @@ import {
   DRONE_COST,
   DRONE_RATE,
   DRONE_TUNING_COST,
-  EARTH_FLIGHT_COST,
-  EARTH_PREMIUM,
   MAGNET_COST,
   MARKET_COST,
   ROBOT_VACUUM_COST,
   SECTORS,
-  STATION_CAPACITY,
   STATION_COST,
+  STATION_PREMIUM,
   TOOLS,
   VACUUM_RATE,
 } from "./content";
@@ -34,12 +32,10 @@ export interface EconomyState {
   droneTuning: number;
   capsuleRefinery: number;
   cargoRelay: boolean;
-  /** Robot vacuums bought at the Earth market and shipped to the station. */
+  /** Robot vacuums deployed on Mars to sweep and dock at the stations. */
   robotVacuums: number;
-  /** Orbital cargo stations built to dock robot vacuums. */
+  /** Robot docking stations built to service robot vacuums. */
   stationCount: number;
-  atEarth: boolean;
-  earthTrips: number;
   vacuumEarned: number;
   sectorId: SectorId;
   unlocked: SectorId[];
@@ -63,8 +59,6 @@ export type EconomyAction =
   | { type: "buy-drone-tuning" }
   | { type: "buy-capsule-refinery" }
   | { type: "buy-cargo-relay" }
-  | { type: "fly-to-earth" }
-  | { type: "return-to-mars" }
   | { type: "buy-robot-vacuum" }
   | { type: "buy-station" }
   | { type: "vacuum-delivery"; dust: number }
@@ -87,8 +81,6 @@ export function createInitialEconomy(): EconomyState {
     cargoRelay: false,
     robotVacuums: 0,
     stationCount: 0,
-    atEarth: false,
-    earthTrips: 0,
     vacuumEarned: 0,
     sectorId: "landing",
     unlocked: ["landing"],
@@ -132,23 +124,16 @@ export const capsuleRefineryCost = () => CAPSULE_REFINERY_COST;
 
 export const cargoRelayCost = () => CARGO_RELAY_COST;
 
-export const earthFlightCost = () => EARTH_FLIGHT_COST;
-
 export const robotVacuumCost = () => ROBOT_VACUUM_COST;
 
 export const stationCost = () => STATION_COST;
 
 export const vacuumRate = () => VACUUM_RATE;
 
-export const stationCapacity = () => STATION_CAPACITY;
-
 export const stationCountOf = (state: EconomyState) =>
   state.robotVacuums > 0 ? Math.max(1, state.stationCount) : 0;
 
-export const totalStationCapacity = (state: EconomyState) =>
-  stationCapacity() * stationCountOf(state);
-
-export const earthPremium = () => EARTH_PREMIUM;
+export const stationPremium = () => STATION_PREMIUM;
 
 export const droneRate = (state: EconomyState) =>
   DRONE_RATE * (1 + 0.2 * state.droneTuning);
@@ -258,18 +243,7 @@ export function economyReducer(
       const paid = spend(state, cargoRelayCost());
       return paid ? { ...paid, cargoRelay: true } : state;
     }
-    case "fly-to-earth": {
-      if (state.atEarth) return state;
-      const paid = spend(state, earthFlightCost());
-      return paid
-        ? { ...paid, atEarth: true, earthTrips: paid.earthTrips + 1 }
-        : state;
-    }
-    case "return-to-mars": {
-      return { ...state, atEarth: false };
-    }
     case "buy-robot-vacuum": {
-      if (!state.atEarth) return state;
       const paid = spend(state, robotVacuumCost());
       return paid
         ? {
@@ -289,7 +263,7 @@ export function economyReducer(
     case "vacuum-delivery": {
       if (action.dust <= 0) return state;
       const value = Math.floor(
-        action.dust * pricePerDust(state) * earthPremium(),
+        action.dust * pricePerDust(state) * stationPremium(),
       );
       return {
         ...state,
