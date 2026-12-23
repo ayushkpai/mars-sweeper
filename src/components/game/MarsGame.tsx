@@ -29,6 +29,8 @@ import {
   pricePerDust,
   robotVacuumCost,
   stationCapacity,
+  stationCost,
+  stationCountOf,
   vacuumRate,
 } from "@/game/economy";
 import { money } from "@/game/format";
@@ -58,8 +60,9 @@ const EMPTY_STATUS: WorldStatus = {
   capsules: 0,
   relayActive: false,
   vacuums: 0,
+  stations: 0,
   stationDust: 0,
-  stationCapacity: 180,
+  stationCapacity: 0,
   rocketLaunches: 0,
   nearRocket: false,
   rocketDistance: 24,
@@ -148,6 +151,7 @@ export default function MarsGame() {
         autoHaul: state.cargoRelay,
         vacuumCount: state.robotVacuums,
         vacuumRate: vacuumRate(),
+        stationCount: state.stationCount,
         stationCapacity: stationCapacity(),
         price: pricePerDust(state),
       });
@@ -176,6 +180,7 @@ export default function MarsGame() {
       autoHaul: eco.cargoRelay,
       vacuumCount: eco.robotVacuums,
       vacuumRate: vacuumRate(),
+      stationCount: eco.stationCount,
       stationCapacity: stationCapacity(),
       price: pricePerDust(eco),
     });
@@ -372,16 +377,35 @@ export default function MarsGame() {
       return notify(`Need ${money(cost)} for a robot vacuum.`);
     }
     dispatch({ type: "buy-robot-vacuum" });
-    notify(`Robot vacuum #${state.robotVacuums + 1} bought — shipping to Mars.`);
+    notify(
+      state.robotVacuums === 0
+        ? "Robot vacuum #1 bought — your first cargo station is now online on Mars."
+        : `Robot vacuum #${state.robotVacuums + 1} bought — shipping to Mars.`,
+    );
+  };
+
+  const buyStation = () => {
+    const state = ecoRef.current;
+    if (state.robotVacuums <= 0) {
+      return notify("Buy a robot vacuum on Earth first — stations are built to dock them.");
+    }
+    const cost = stationCost();
+    if (state.credits < cost) {
+      return notify(`Need ${money(cost)} for another cargo station.`);
+    }
+    dispatch({ type: "buy-station" });
+    notify(
+      `Cargo station #${stationCountOf(state) + 1} online — more docking bays and parallel launches.`,
+    );
   };
 
   const launchStationRocket = () => {
     if (worldRef.current?.launchStationRocket()) {
-      notify("Station rocket away — vacuum dust is headed to Earth.");
+      notify("Station cargo launched — vacuum dust is headed to Earth.");
       return;
     }
     notify(
-      "No rocket ready — the hopper is empty or a launch is already underway.",
+      "No rocket ready — every hopper is empty or already launching.",
     );
   };
 
@@ -480,6 +504,7 @@ export default function MarsGame() {
           onBuyDroneTuning={buyDroneTuning}
           onBuyCapsuleRefinery={buyCapsuleRefinery}
           onBuyCargoRelay={buyCargoRelay}
+          onBuyStation={buyStation}
           onFlyToEarth={flyToEarth}
           onUnlockSector={unlockSector}
           onTravel={travel}
@@ -491,6 +516,7 @@ export default function MarsGame() {
           eco={eco}
           open={eco.atEarth}
           onBuyVacuum={buyRobotVacuum}
+          onBuyStation={buyStation}
           onReturn={returnToMars}
         />
       )}

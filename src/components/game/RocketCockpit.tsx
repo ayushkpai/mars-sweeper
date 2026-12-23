@@ -36,10 +36,13 @@ export default function RocketCockpit({
   if (!open) return null;
 
   const dockingRockets = Math.min(eco.robotVacuums, 8);
-  const fill = Math.min(
-    100,
-    (status.stationDust / Math.max(1, status.stationCapacity)) * 100,
-  );
+  const fill =
+    status.stationCapacity > 0
+      ? Math.min(
+          100,
+          (status.stationDust / Math.max(1, status.stationCapacity)) * 100,
+        )
+      : 0;
   const canFly = eco.credits >= EARTH_FLIGHT_COST;
   const premium = Math.round((earthPremium() - 1) * 100);
 
@@ -132,6 +135,10 @@ export default function RocketCockpit({
               {eco.robotVacuums} vacuum rocket
               {eco.robotVacuums === 1 ? "" : "s"} on approach
             </p>
+            <p className="text-[10px] text-cyan-300/70">
+              {status.stations} cargo station
+              {status.stations === 1 ? "" : "s"} online
+            </p>
           </div>
 
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-4">
@@ -160,9 +167,13 @@ export default function RocketCockpit({
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
             <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-stone-500">
-              <span>Station hopper</span>
+              <span>
+                Station hopper{status.stations === 1 ? "" : "s"}
+              </span>
               <span className="text-stone-300">
-                {Math.round(status.stationDust)} / {status.stationCapacity}
+                {status.stationCapacity > 0
+                  ? `${Math.round(status.stationDust)} / ${status.stationCapacity}`
+                  : "none yet"}
               </span>
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-black/60">
@@ -172,7 +183,8 @@ export default function RocketCockpit({
               />
             </div>
             <p className="mt-1.5 text-[10px] text-stone-500">
-              Auto-launches when full. You can fire early.
+              Each station auto-launches when full. You can fire all ready
+              early.
             </p>
           </div>
 

@@ -15,6 +15,7 @@ import {
   ROBOT_VACUUM_COST,
   SECTORS,
   STATION_CAPACITY,
+  STATION_COST,
   TOOLS,
   VACUUM_RATE,
 } from "./content";
@@ -35,6 +36,8 @@ export interface EconomyState {
   cargoRelay: boolean;
   /** Robot vacuums bought at the Earth market and shipped to the station. */
   robotVacuums: number;
+  /** Orbital cargo stations built to dock robot vacuums. */
+  stationCount: number;
   atEarth: boolean;
   earthTrips: number;
   vacuumEarned: number;
@@ -63,6 +66,7 @@ export type EconomyAction =
   | { type: "fly-to-earth" }
   | { type: "return-to-mars" }
   | { type: "buy-robot-vacuum" }
+  | { type: "buy-station" }
   | { type: "vacuum-delivery"; dust: number }
   | { type: "unlock-sector"; id: SectorId }
   | { type: "travel"; id: SectorId }
@@ -82,6 +86,7 @@ export function createInitialEconomy(): EconomyState {
     capsuleRefinery: 0,
     cargoRelay: false,
     robotVacuums: 0,
+    stationCount: 0,
     atEarth: false,
     earthTrips: 0,
     vacuumEarned: 0,
@@ -131,9 +136,17 @@ export const earthFlightCost = () => EARTH_FLIGHT_COST;
 
 export const robotVacuumCost = () => ROBOT_VACUUM_COST;
 
+export const stationCost = () => STATION_COST;
+
 export const vacuumRate = () => VACUUM_RATE;
 
 export const stationCapacity = () => STATION_CAPACITY;
+
+export const stationCountOf = (state: EconomyState) =>
+  state.robotVacuums > 0 ? Math.max(1, state.stationCount) : 0;
+
+export const totalStationCapacity = (state: EconomyState) =>
+  stationCapacity() * stationCountOf(state);
 
 export const earthPremium = () => EARTH_PREMIUM;
 
@@ -259,7 +272,18 @@ export function economyReducer(
       if (!state.atEarth) return state;
       const paid = spend(state, robotVacuumCost());
       return paid
-        ? { ...paid, robotVacuums: paid.robotVacuums + 1 }
+        ? {
+            ...paid,
+            robotVacuums: paid.robotVacuums + 1,
+            stationCount: Math.max(1, paid.stationCount),
+          }
+        : state;
+    }
+    case "buy-station": {
+      if (state.robotVacuums <= 0) return state;
+      const paid = spend(state, stationCost());
+      return paid
+        ? { ...paid, stationCount: Math.max(1, paid.stationCount) + 1 }
         : state;
     }
     case "vacuum-delivery": {

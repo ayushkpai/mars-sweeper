@@ -6,6 +6,7 @@ import {
   VACUUM_CAPACITY,
   VACUUM_RATE,
 } from "@/game/content";
+import { stationCost, stationCountOf } from "@/game/economy";
 import type { EconomyState } from "@/game/economy";
 import { money } from "@/game/format";
 import Modal from "./Modal";
@@ -14,6 +15,7 @@ interface EarthMarketProps {
   eco: EconomyState;
   open: boolean;
   onBuyVacuum: () => void;
+  onBuyStation: () => void;
   onReturn: () => void;
 }
 
@@ -21,9 +23,12 @@ export default function EarthMarket({
   eco,
   open,
   onBuyVacuum,
+  onBuyStation,
   onReturn,
 }: EarthMarketProps) {
   const affordable = eco.credits >= ROBOT_VACUUM_COST;
+  const stationAffordable =
+    eco.robotVacuums > 0 && eco.credits >= stationCost();
 
   return (
     <Modal open={open} onClose={onReturn} labelledBy="earth-market-title">
@@ -54,11 +59,17 @@ export default function EarthMarket({
         by itself.
       </p>
 
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-3 gap-3">
         <div className="rounded-xl border border-white/10 bg-white/5 p-3">
           <p className="hud-label">Vacuums owned</p>
           <p className="text-lg font-semibold text-cyan-200">
             🤖 {eco.robotVacuums}
+          </p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+          <p className="hud-label">Stations</p>
+          <p className="text-lg font-semibold text-teal-200">
+            🛰️ {stationCountOf(eco)}
           </p>
         </div>
         <div className="rounded-xl border border-white/10 bg-white/5 p-3">
@@ -115,6 +126,45 @@ export default function EarthMarket({
           ].join(" ")}
         >
           Buy robot vacuum · {money(ROBOT_VACUUM_COST)}
+        </button>
+      </div>
+
+      <div className="mt-3 rounded-2xl border border-teal-400/25 bg-gradient-to-br from-teal-500/15 via-teal-500/5 to-transparent p-4">
+        <div className="flex items-start gap-3">
+          <span className="text-3xl" aria-hidden="true">
+            🛰️
+          </span>
+          <div className="flex-1">
+            <h3 className="text-sm font-semibold">
+              Orbital Cargo Station{" "}
+              <span className="text-stone-400">
+                ×{stationCountOf(eco)}
+              </span>
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-stone-400">
+              Each station docks vacuums, holds {STATION_CAPACITY} dust, and
+              launches its own rocket to Earth. Your first station comes online
+              with your first robot vacuum.
+            </p>
+          </div>
+        </div>
+        {eco.robotVacuums <= 0 && (
+          <p className="mt-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-stone-400">
+            Buy a robot vacuum to activate your first station, then add more.
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={!stationAffordable}
+          onClick={onBuyStation}
+          className={[
+            "mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold transition",
+            stationAffordable
+              ? "bg-gradient-to-r from-teal-400 to-emerald-300 text-stone-950 hover:from-teal-300 hover:to-emerald-200"
+              : "cursor-not-allowed bg-white/5 text-stone-500",
+          ].join(" ")}
+        >
+          Add cargo station · {money(stationCost())}
         </button>
       </div>
 

@@ -160,8 +160,10 @@ export default function Hud({
           {status.vacuums > 0 && (
             <div className="hidden rounded-xl border border-cyan-400/15 bg-cyan-400/[0.06] px-3 py-1.5 text-[10px] text-cyan-100 backdrop-blur sm:block">
               🤖 {status.vacuums} vacuum{status.vacuums === 1 ? "" : "s"} ·
-              station {Math.round(status.stationDust)}/{status.stationCapacity} ·
-              🚀 {status.rocketLaunches}
+              🛰️ {status.stations} station
+              {status.stations === 1 ? "" : "s"}{" "}
+              {Math.round(status.stationDust)}/{status.stationCapacity} · 🚀{" "}
+              {status.rocketLaunches}
             </div>
           )}
         </div>

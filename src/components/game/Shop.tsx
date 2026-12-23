@@ -25,6 +25,9 @@ import {
   nextTool,
   powerOf,
   pricePerDust,
+  stationCapacity,
+  stationCost,
+  stationCountOf,
 } from "@/game/economy";
 import type { EconomyState } from "@/game/economy";
 import { money } from "@/game/format";
@@ -44,6 +47,7 @@ interface ShopProps {
   onBuyDroneTuning: () => void;
   onBuyCapsuleRefinery: () => void;
   onBuyCargoRelay: () => void;
+  onBuyStation: () => void;
   onFlyToEarth: () => void;
   onUnlockSector: (id: SectorId) => void;
   onTravel: (id: SectorId) => void;
@@ -130,6 +134,7 @@ export default function Shop({
   onBuyDroneTuning,
   onBuyCapsuleRefinery,
   onBuyCargoRelay,
+  onBuyStation,
   onFlyToEarth,
   onUnlockSector,
   onTravel,
@@ -516,6 +521,43 @@ export default function Shop({
               <Card>
                 <div className="flex items-start gap-3">
                   <span className="text-2xl" aria-hidden="true">
+                    🛰️
+                  </span>
+                  <div className="flex-1">
+                    <h3 className="text-sm font-semibold">
+                      Cargo Stations{" "}
+                      <span className="text-stone-500">
+                        ×{stationCountOf(eco)}
+                      </span>
+                    </h3>
+                    <p className="mt-1 text-xs text-stone-400">
+                      Each orbital station docks robot vacuums, holds its own
+                      dust hopper, and fires rockets to Earth independently.
+                    </p>
+                    <p className="mt-2 text-xs text-stone-300">
+                      Capacity: <b>{stationCapacity()} dust</b> per station
+                    </p>
+                  </div>
+                </div>
+                {eco.robotVacuums <= 0 ? (
+                  <p className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-400/5 px-3 py-2 text-xs text-cyan-100">
+                    Your first station comes online when you buy a robot vacuum
+                    at the Earth market.
+                  </p>
+                ) : (
+                  <BuyButton
+                    cost={stationCost()}
+                    credits={eco.credits}
+                    onClick={onBuyStation}
+                  >
+                    Add cargo station
+                  </BuyButton>
+                )}
+              </Card>
+
+              <Card>
+                <div className="flex items-start gap-3">
+                  <span className="text-2xl" aria-hidden="true">
                     🚚
                   </span>
                   <div className="flex-1">
@@ -593,12 +635,16 @@ export default function Shop({
                         label="Earth trips"
                         value={`${eco.earthTrips}`}
                       />
+                      <Stat
+                        label="Stations"
+                        value={`${stationCountOf(eco)} built`}
+                      />
                     </div>
                   </div>
                 </div>
                 <p className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-400/5 px-3 py-2 text-[11px] text-cyan-100">
-                  Vacuums {money(ROBOT_VACUUM_COST)} each · station rocket pays a
-                  +35% Earth premium
+                  Vacuums {money(ROBOT_VACUUM_COST)} each · stations{" "}
+                  {money(stationCost())} · +35% Earth premium
                 </p>
                 <BuyButton
                   cost={EARTH_FLIGHT_COST}
