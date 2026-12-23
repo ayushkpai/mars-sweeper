@@ -1466,6 +1466,7 @@ export function createWorld(
 
   function updateVacuums(dt: number, time: number) {
     if (vacuumVisuals.length === 0) return;
+    const share = config.vacuumCount / vacuumVisuals.length;
     let removedTotal = 0;
 
     for (const vacuum of vacuumVisuals) {
@@ -1507,7 +1508,7 @@ export function createWorld(
             const room = vacuum.capacity - vacuum.cargo;
             const take = Math.min(
               target.dust,
-              config.vacuumRate * dt,
+              config.vacuumRate * share * dt,
               room,
               Math.max(0, remainingDust),
             );

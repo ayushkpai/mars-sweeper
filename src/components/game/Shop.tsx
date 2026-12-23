@@ -41,15 +41,15 @@ interface ShopProps {
   onClose: () => void;
   onBuyTool: () => void;
   onEquipTool: (index: number) => void;
-  onBuyBag: () => void;
-  onBuyMagnet: () => void;
-  onBuyMarket: () => void;
-  onBuyDrone: () => void;
-  onBuyDroneTuning: () => void;
-  onBuyCapsuleRefinery: () => void;
+  onBuyBag: (count: number) => void;
+  onBuyMagnet: (count: number) => void;
+  onBuyMarket: (count: number) => void;
+  onBuyDrone: (count: number) => void;
+  onBuyDroneTuning: (count: number) => void;
+  onBuyCapsuleRefinery: (count: number) => void;
   onBuyCargoRelay: () => void;
-  onBuyStation: () => void;
-  onBuyVacuum: () => void;
+  onBuyStation: (count: number) => void;
+  onBuyVacuum: (count: number) => void;
   onUnlockSector: (id: SectorId) => void;
   onTravel: (id: SectorId) => void;
 }
@@ -87,6 +87,97 @@ function BuyButton({
     >
       {children} · {money(cost)}
     </button>
+  );
+}
+
+function QuantityBuy({
+  unitCost,
+  credits,
+  onBuy,
+  children,
+}: {
+  unitCost: number;
+  credits: number;
+  onBuy: (count: number) => void;
+  children: ReactNode;
+}) {
+  const [raw, setRaw] = useState("1");
+  const parsed = Number(raw);
+  const quantity =
+    Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 0;
+  const maxAffordable = Math.floor(credits / unitCost);
+  const total = unitCost * Math.max(1, quantity);
+  const tooMany = quantity > maxAffordable;
+  const canBuy = quantity >= 1 && !tooMany && credits >= total;
+
+  let hint = `You can buy up to ${maxAffordable} with ${money(credits)}.`;
+  if (quantity < 1) {
+    hint = `Enter a number of 1 or more. You can buy up to ${maxAffordable}.`;
+  } else if (tooMany) {
+    hint = `You can only buy ${maxAffordable} with ${money(credits)}.`;
+  }
+
+  return (
+    <form
+      className="mt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canBuy) onBuy(quantity);
+      }}
+    >
+      <div className="qty-panel flex items-center gap-2 rounded-xl border border-white/10 p-2">
+        <label className="flex items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-stone-400">
+          Qty
+          <input
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            value={raw}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setRaw(event.target.value)}
+            className="qty-input"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={maxAffordable < 1}
+          onClick={() => setRaw(String(maxAffordable))}
+          className="rounded-lg border border-orange-300/20 bg-orange-500/10 px-2 py-1.5 text-[10px] font-semibold text-orange-200 transition hover:bg-orange-500/20 disabled:cursor-not-allowed disabled:border-white/5 disabled:bg-white/5 disabled:text-stone-600"
+        >
+          Max {maxAffordable}
+        </button>
+        <span className="ml-auto text-right text-[10px] leading-tight text-stone-500">
+          {money(unitCost)}
+          <br />
+          each
+        </span>
+      </div>
+      <p
+        className={[
+          "mt-1.5 text-[11px]",
+          tooMany ? "text-red-300" : "text-stone-400",
+        ].join(" ")}
+      >
+        {hint}
+        {canBuy ? " Press Enter to buy." : ""}
+      </p>
+      <button
+        type="submit"
+        disabled={!canBuy}
+        className={[
+          "mt-2 w-full rounded-xl px-3 py-2 text-sm font-semibold transition",
+          canBuy
+            ? "bg-gradient-to-r from-orange-500 to-amber-400 text-stone-950 hover:from-orange-400 hover:to-amber-300"
+            : "cursor-not-allowed bg-white/5 text-stone-500",
+        ].join(" ")}
+      >
+        <span className="block">{children}</span>
+        <span className="mt-0.5 block text-[11px] font-medium opacity-80">
+          Buy ×{quantity || 1} for {money(total)}
+        </span>
+      </button>
+    </form>
   );
 }
 
@@ -340,13 +431,13 @@ export default function Shop({
                     </p>
                   </div>
                 </div>
-                <BuyButton
-                  cost={bagCost()}
+                <QuantityBuy
+                  unitCost={bagCost()}
                   credits={eco.credits}
-                  onClick={onBuyBag}
+                  onBuy={onBuyBag}
                 >
                   Weld on a pouch
-                </BuyButton>
+                </QuantityBuy>
               </Card>
 
               <Card>
@@ -370,13 +461,13 @@ export default function Shop({
                     </p>
                   </div>
                 </div>
-                <BuyButton
-                  cost={magnetCost()}
+                <QuantityBuy
+                  unitCost={magnetCost()}
                   credits={eco.credits}
-                  onClick={onBuyMagnet}
+                  onBuy={onBuyMagnet}
                 >
                   Charge the coil
-                </BuyButton>
+                </QuantityBuy>
               </Card>
 
               <Card>
@@ -399,13 +490,13 @@ export default function Shop({
                     </p>
                   </div>
                 </div>
-                <BuyButton
-                  cost={marketCost()}
+                <QuantityBuy
+                  unitCost={marketCost()}
                   credits={eco.credits}
-                  onClick={onBuyMarket}
+                  onBuy={onBuyMarket}
                 >
                   Sign the contract
-                </BuyButton>
+                </QuantityBuy>
               </Card>
             </>
           )}
@@ -451,13 +542,13 @@ export default function Shop({
                     )}
                   />
                 </div>
-                <BuyButton
-                  cost={droneCost()}
+                <QuantityBuy
+                  unitCost={droneCost()}
                   credits={eco.credits}
-                  onClick={onBuyDrone}
+                  onBuy={onBuyDrone}
                 >
                   Deploy drone
-                </BuyButton>
+                </QuantityBuy>
               </Card>
 
               <Card>
@@ -480,13 +571,13 @@ export default function Shop({
                     </p>
                   </div>
                 </div>
-                <BuyButton
-                  cost={droneTuningCost()}
+                <QuantityBuy
+                  unitCost={droneTuningCost()}
                   credits={eco.credits}
-                  onClick={onBuyDroneTuning}
+                  onBuy={onBuyDroneTuning}
                 >
                   Tune drones
-                </BuyButton>
+                </QuantityBuy>
               </Card>
 
               <Card>
@@ -510,13 +601,13 @@ export default function Shop({
                     </p>
                   </div>
                 </div>
-                <BuyButton
-                  cost={capsuleRefineryCost()}
+                <QuantityBuy
+                  unitCost={capsuleRefineryCost()}
                   credits={eco.credits}
-                  onClick={onBuyCapsuleRefinery}
+                  onBuy={onBuyCapsuleRefinery}
                 >
                   Build refinery
-                </BuyButton>
+                </QuantityBuy>
               </Card>
 
               <Card>
@@ -557,13 +648,13 @@ export default function Shop({
                     </div>
                   </div>
                 </div>
-                <BuyButton
-                  cost={ROBOT_VACUUM_COST}
+                <QuantityBuy
+                  unitCost={ROBOT_VACUUM_COST}
                   credits={eco.credits}
-                  onClick={onBuyVacuum}
+                  onBuy={onBuyVacuum}
                 >
                   Deploy robot vacuum
-                </BuyButton>
+                </QuantityBuy>
               </Card>
 
               <Card>
@@ -590,13 +681,13 @@ export default function Shop({
                     vacuum above.
                   </p>
                 ) : (
-                  <BuyButton
-                    cost={stationCost()}
+                  <QuantityBuy
+                    unitCost={stationCost()}
                     credits={eco.credits}
-                    onClick={onBuyStation}
+                    onBuy={onBuyStation}
                   >
                     Add robot station
-                  </BuyButton>
+                  </QuantityBuy>
                 )}
               </Card>
 

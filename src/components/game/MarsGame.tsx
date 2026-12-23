@@ -258,61 +258,97 @@ export default function MarsGame() {
     notify(`${tool.name} equipped. Happy sweeping.`);
   };
 
-  const buyBag = () => {
+  const buyBag = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
     const state = ecoRef.current;
-    const cost = bagCost();
-    if (state.credits < cost) return notify(`Need ${money(cost)} for a bigger cargo bay.`);
-    dispatch({ type: "buy-bag" });
-    notify(`Cargo bay expanded to ${capacityOf(state) + 50}.`);
-  };
-
-  const buyMagnet = () => {
-    const state = ecoRef.current;
-    const cost = magnetCost();
-    if (state.credits < cost) return notify(`Need ${money(cost)} to charge the magnet.`);
-    dispatch({ type: "buy-magnet" });
-    notify("Dust magnet charged. Sweeps pull harder.");
-  };
-
-  const buyMarket = () => {
-    const state = ecoRef.current;
-    const cost = marketCost();
-    if (state.credits < cost) return notify(`Need ${money(cost)} for a new contract.`);
-    dispatch({ type: "buy-market" });
-    notify("Contract signed. Dust prices up 10%.");
-  };
-
-  const buyDrone = () => {
-    const state = ecoRef.current;
-    const cost = droneCost();
-    if (state.credits < cost) return notify(`Need ${money(cost)} to deploy a drone.`);
-    dispatch({ type: "buy-drone" });
-    if (state.droneCount === 0) {
-      notify("Drone depot online — capsules auto-sell when they land.");
-    } else {
-      notify(`Sweeper drone #${state.droneCount + 1} is online.`);
+    const total = bagCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} for ${qty} cargo bay upgrade${qty === 1 ? "" : "s"}.`);
     }
+    dispatch({ type: "buy-bag", count: qty });
+    notify(`Cargo bay expanded to ${capacityOf(state) + 50 * qty}.`);
   };
 
-  const buyDroneTuning = () => {
+  const buyMagnet = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
     const state = ecoRef.current;
-    const cost = droneTuningCost();
-    if (state.credits < cost) {
-      return notify(`Need ${money(cost)} for drone tuning.`);
+    const total = magnetCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} to charge the magnet ${qty} time${qty === 1 ? "" : "s"}.`);
     }
-    dispatch({ type: "buy-drone-tuning" });
-    notify(`Drone tuning ${state.droneTuning + 1} installed — 20% faster sweeps.`);
-  };
-
-  const buyCapsuleRefinery = () => {
-    const state = ecoRef.current;
-    const cost = capsuleRefineryCost();
-    if (state.credits < cost) {
-      return notify(`Need ${money(cost)} for the capsule refinery.`);
-    }
-    dispatch({ type: "buy-capsule-refinery" });
+    dispatch({ type: "buy-magnet", count: qty });
     notify(
-      `Capsule refinery ${state.capsuleRefinery + 1} online — +15% capsule value.`,
+      qty === 1
+        ? "Dust magnet charged. Sweeps pull harder."
+        : `Dust magnet upgraded ${qty} levels — +${qty * 15}% sweep rate.`,
+    );
+  };
+
+  const buyMarket = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
+    const state = ecoRef.current;
+    const total = marketCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} for ${qty} market contract${qty === 1 ? "" : "s"}.`);
+    }
+    dispatch({ type: "buy-market", count: qty });
+    notify(
+      qty === 1
+        ? "Contract signed. Dust prices up 10%."
+        : `${qty} contracts signed — dust prices up ${qty * 10}%.`,
+    );
+  };
+
+  const buyDrone = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
+    const state = ecoRef.current;
+    const total = droneCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} to deploy ${qty} drone${qty === 1 ? "" : "s"}.`);
+    }
+    dispatch({ type: "buy-drone", count: qty });
+    if (state.droneCount === 0) {
+      notify(
+        qty === 1
+          ? "Drone depot online — capsules auto-sell when they land."
+          : `Drone depot online — ${qty} sweepers deployed. Capsules auto-sell when they land.`,
+      );
+    } else {
+      notify(
+        qty === 1
+          ? `Sweeper drone #${state.droneCount + 1} is online.`
+          : `${qty} sweeper drones deployed.`,
+      );
+    }
+  };
+
+  const buyDroneTuning = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
+    const state = ecoRef.current;
+    const total = droneTuningCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} for ${qty} drone tuning level${qty === 1 ? "" : "s"}.`);
+    }
+    dispatch({ type: "buy-drone-tuning", count: qty });
+    notify(
+      qty === 1
+        ? `Drone tuning ${state.droneTuning + 1} installed — 20% faster sweeps.`
+        : `Drone tuning +${qty} installed — +${qty * 20}% sweep speed.`,
+    );
+  };
+
+  const buyCapsuleRefinery = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
+    const state = ecoRef.current;
+    const total = capsuleRefineryCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} for ${qty} capsule refinery level${qty === 1 ? "" : "s"}.`);
+    }
+    dispatch({ type: "buy-capsule-refinery", count: qty });
+    notify(
+      qty === 1
+        ? `Capsule refinery ${state.capsuleRefinery + 1} online — +15% capsule value.`
+        : `Capsule refinery +${qty} online — +${qty * 15}% capsule value.`,
     );
   };
 
@@ -327,32 +363,36 @@ export default function MarsGame() {
     notify("Cargo relay installed — full loads fly to the depot automatically.");
   };
 
-  const buyRobotVacuum = () => {
+  const buyRobotVacuum = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
     const state = ecoRef.current;
-    const cost = robotVacuumCost();
-    if (state.credits < cost) {
-      return notify(`Need ${money(cost)} for a robot vacuum.`);
+    const total = robotVacuumCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} for ${qty} robot vacuum${qty === 1 ? "" : "s"}.`);
     }
-    dispatch({ type: "buy-robot-vacuum" });
+    dispatch({ type: "buy-robot-vacuum", count: qty });
     notify(
       state.robotVacuums === 0
-        ? "Robot vacuum #1 deployed — robot station online. Bins auto-sell on docking."
-        : `Robot vacuum #${state.robotVacuums + 1} deployed.`,
+        ? `Robot vacuum${qty === 1 ? " #1" : ` ×${qty}`} deployed — robot station online. Bins auto-sell on docking.`
+        : `Robot vacuum${qty === 1 ? ` #${state.robotVacuums + 1}` : ` ×${qty}`} deployed.`,
     );
   };
 
-  const buyStation = () => {
+  const buyStation = (count = 1) => {
+    const qty = Math.max(1, Math.floor(count));
     const state = ecoRef.current;
     if (state.robotVacuums <= 0) {
       return notify("Buy a robot vacuum first — stations are built to dock them.");
     }
-    const cost = stationCost();
-    if (state.credits < cost) {
-      return notify(`Need ${money(cost)} for another robot station.`);
+    const total = stationCost() * qty;
+    if (state.credits < total) {
+      return notify(`Need ${money(total)} for ${qty} robot station${qty === 1 ? "" : "s"}.`);
     }
-    dispatch({ type: "buy-station" });
+    dispatch({ type: "buy-station", count: qty });
     notify(
-      `Robot station #${stationCountOf(state) + 1} online — more docking bays for your vacuums.`,
+      qty === 1
+        ? `Robot station #${stationCountOf(state) + 1} online — more docking bays for your vacuums.`
+        : `Robot stations ×${qty} online — more docking bays for your vacuums.`,
     );
   };
 

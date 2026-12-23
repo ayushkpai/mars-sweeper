@@ -52,15 +52,15 @@ export type EconomyAction =
   | { type: "clear"; sectorId: SectorId }
   | { type: "buy-tool" }
   | { type: "equip-tool"; index: number }
-  | { type: "buy-bag" }
-  | { type: "buy-magnet" }
-  | { type: "buy-market" }
-  | { type: "buy-drone" }
-  | { type: "buy-drone-tuning" }
-  | { type: "buy-capsule-refinery" }
+  | { type: "buy-bag"; count?: number }
+  | { type: "buy-magnet"; count?: number }
+  | { type: "buy-market"; count?: number }
+  | { type: "buy-drone"; count?: number }
+  | { type: "buy-drone-tuning"; count?: number }
+  | { type: "buy-capsule-refinery"; count?: number }
   | { type: "buy-cargo-relay" }
-  | { type: "buy-robot-vacuum" }
-  | { type: "buy-station" }
+  | { type: "buy-robot-vacuum"; count?: number }
+  | { type: "buy-station"; count?: number }
   | { type: "vacuum-delivery"; dust: number }
   | { type: "unlock-sector"; id: SectorId }
   | { type: "travel"; id: SectorId }
@@ -151,6 +151,11 @@ function spend(state: EconomyState, cost: number): EconomyState | null {
   return { ...state, credits: state.credits - cost };
 }
 
+function buyCount(count?: number): number {
+  if (count === undefined || !Number.isFinite(count)) return 1;
+  return Math.max(1, Math.floor(count));
+}
+
 export function economyReducer(
   state: EconomyState,
   action: EconomyAction,
@@ -213,29 +218,35 @@ export function economyReducer(
       return { ...state, equippedTool: action.index };
     }
     case "buy-bag": {
-      const paid = spend(state, bagCost());
-      return paid ? { ...paid, bagLevel: paid.bagLevel + 1 } : state;
+      const n = buyCount(action.count);
+      const paid = spend(state, bagCost() * n);
+      return paid ? { ...paid, bagLevel: paid.bagLevel + n } : state;
     }
     case "buy-magnet": {
-      const paid = spend(state, magnetCost());
-      return paid ? { ...paid, magnetLevel: paid.magnetLevel + 1 } : state;
+      const n = buyCount(action.count);
+      const paid = spend(state, magnetCost() * n);
+      return paid ? { ...paid, magnetLevel: paid.magnetLevel + n } : state;
     }
     case "buy-market": {
-      const paid = spend(state, marketCost());
-      return paid ? { ...paid, marketLevel: paid.marketLevel + 1 } : state;
+      const n = buyCount(action.count);
+      const paid = spend(state, marketCost() * n);
+      return paid ? { ...paid, marketLevel: paid.marketLevel + n } : state;
     }
     case "buy-drone": {
-      const paid = spend(state, droneCost());
-      return paid ? { ...paid, droneCount: paid.droneCount + 1 } : state;
+      const n = buyCount(action.count);
+      const paid = spend(state, droneCost() * n);
+      return paid ? { ...paid, droneCount: paid.droneCount + n } : state;
     }
     case "buy-drone-tuning": {
-      const paid = spend(state, droneTuningCost());
-      return paid ? { ...paid, droneTuning: paid.droneTuning + 1 } : state;
+      const n = buyCount(action.count);
+      const paid = spend(state, droneTuningCost() * n);
+      return paid ? { ...paid, droneTuning: paid.droneTuning + n } : state;
     }
     case "buy-capsule-refinery": {
-      const paid = spend(state, capsuleRefineryCost());
+      const n = buyCount(action.count);
+      const paid = spend(state, capsuleRefineryCost() * n);
       return paid
-        ? { ...paid, capsuleRefinery: paid.capsuleRefinery + 1 }
+        ? { ...paid, capsuleRefinery: paid.capsuleRefinery + n }
         : state;
     }
     case "buy-cargo-relay": {
@@ -244,20 +255,22 @@ export function economyReducer(
       return paid ? { ...paid, cargoRelay: true } : state;
     }
     case "buy-robot-vacuum": {
-      const paid = spend(state, robotVacuumCost());
+      const n = buyCount(action.count);
+      const paid = spend(state, robotVacuumCost() * n);
       return paid
         ? {
             ...paid,
-            robotVacuums: paid.robotVacuums + 1,
+            robotVacuums: paid.robotVacuums + n,
             stationCount: Math.max(1, paid.stationCount),
           }
         : state;
     }
     case "buy-station": {
       if (state.robotVacuums <= 0) return state;
-      const paid = spend(state, stationCost());
+      const n = buyCount(action.count);
+      const paid = spend(state, stationCost() * n);
       return paid
-        ? { ...paid, stationCount: Math.max(1, paid.stationCount) + 1 }
+        ? { ...paid, stationCount: Math.max(1, paid.stationCount) + n }
         : state;
     }
     case "vacuum-delivery": {
