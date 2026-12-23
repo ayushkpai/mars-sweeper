@@ -439,7 +439,7 @@ export function createWorld(
   let padPulse = 0;
 
   /* ---------------------------------------------------------------- */
-  /* Robot docking stations                                            */
+  /* Robot docking stations (compact home charging docks)              */
   /* ---------------------------------------------------------------- */
 
   function buildStationVisual(
@@ -448,23 +448,52 @@ export function createWorld(
     z: number,
   ): StationVisual {
     const group = new THREE.Group();
-    group.name = `robot-station-${index + 1}`;
+    group.name = `robot-dock-${index + 1}`;
     group.position.set(x, heightAt(x, z), z);
 
-    const metal = new THREE.MeshStandardMaterial({
-      color: "#2f3a45",
-      roughness: 0.5,
-      metalness: 0.7,
+    const shell = new THREE.MeshStandardMaterial({
+      color: "#e7e5e4",
+      roughness: 0.45,
+      metalness: 0.25,
     });
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.4, 3.8, 0.32, 40),
-      metal,
+    const dark = new THREE.MeshStandardMaterial({
+      color: "#27272a",
+      roughness: 0.55,
+      metalness: 0.35,
+    });
+    const teal = new THREE.MeshStandardMaterial({
+      color: "#5eead4",
+      emissive: "#2dd4bf",
+      emissiveIntensity: 0.7,
+      roughness: 0.3,
+      metalness: 0.2,
+    });
+
+    // Low charging mat with a small drive-up ramp.
+    const mat = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.05, 1.12, 0.08, 32),
+      dark,
     );
-    pad.position.y = 0.16;
-    group.add(pad);
+    mat.position.y = 0.04;
+    group.add(mat);
+
+    const deck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.9, 0.95, 0.035, 32),
+      shell,
+    );
+    deck.position.y = 0.095;
+    group.add(deck);
+
+    const ramp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.045, 0.44),
+      shell,
+    );
+    ramp.position.set(0, 0.075, 0.78);
+    ramp.rotation.x = 0.16;
+    group.add(ramp);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(2.9, 0.08, 8, 56),
+      new THREE.TorusGeometry(1.06, 0.035, 8, 48),
       new THREE.MeshBasicMaterial({
         color: "#5eead4",
         transparent: true,
@@ -472,56 +501,88 @@ export function createWorld(
       }),
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.36;
+    ring.position.y = 0.1;
     group.add(ring);
 
+    // Compact upright charging tower at the back of the mat.
     const tower = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.9, 3.6, 12),
-      metal,
+      new THREE.BoxGeometry(0.95, 0.82, 0.38),
+      shell,
     );
-    tower.position.y = 1.95;
+    tower.position.set(0, 0.51, -0.64);
     group.add(tower);
 
-    const dish = new THREE.Mesh(
-      new THREE.SphereGeometry(0.9, 18, 12),
+    const towerCap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.99, 0.09, 0.42),
+      dark,
+    );
+    towerCap.position.set(0, 0.96, -0.64);
+    group.add(towerCap);
+
+    // Auto-empty dust canister tucked into the tower.
+    const canister = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.27, 0.42, 18),
       new THREE.MeshStandardMaterial({
-        color: "#99f6e4",
-        roughness: 0.3,
-        metalness: 0.6,
+        color: "#134e4a",
+        emissive: "#14b8a6",
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.75,
       }),
     );
-    dish.scale.set(1, 0.28, 1);
-    dish.position.y = 3.9;
-    dish.rotation.x = -0.35;
-    group.add(dish);
+    canister.position.set(0, 0.62, -0.42);
+    group.add(canister);
 
-    const beacon = new THREE.PointLight("#5eead4", 22, 20, 1.7);
-    beacon.position.set(0, 3.2, 0);
+    const canisterCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.26, 0.06, 18),
+      dark,
+    );
+    canisterCap.position.set(0, 0.86, -0.42);
+    group.add(canisterCap);
+
+    // Charging contacts where the vacuum pulls in.
+    for (const side of [-0.2, 0.2]) {
+      const contact = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.02, 0.2),
+        new THREE.MeshBasicMaterial({ color: "#fbbf24" }),
+      );
+      contact.position.set(side, 0.115, -0.28);
+      group.add(contact);
+    }
+
+    const led = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.045, 0.02),
+      teal,
+    );
+    led.position.set(0, 0.74, -0.445);
+    group.add(led);
+
+    const beacon = new THREE.PointLight("#5eead4", 8, 9, 2);
+    beacon.position.set(0, 0.85, -0.4);
     group.add(beacon);
 
     const labelCanvas = document.createElement("canvas");
-    labelCanvas.width = 640;
-    labelCanvas.height = 160;
+    labelCanvas.width = 512;
+    labelCanvas.height = 128;
     const labelCtx = labelCanvas.getContext("2d");
     if (labelCtx) {
       const title =
         STATION_LAYOUT.length > 1
-          ? `ROBOT STATION #${index + 1}`
-          : "ROBOT STATION";
-      labelCtx.fillStyle = "rgba(4, 22, 24, 0.78)";
-      labelCtx.roundRect(6, 10, 628, 140, 24);
+          ? `ROBOT DOCK #${index + 1}`
+          : "ROBOT DOCK";
+      labelCtx.fillStyle = "rgba(4, 22, 24, 0.72)";
+      labelCtx.roundRect(8, 10, 496, 108, 26);
       labelCtx.fill();
       labelCtx.textAlign = "center";
       labelCtx.fillStyle = "#ccfbf1";
-      labelCtx.font = "bold 42px system-ui, sans-serif";
+      labelCtx.font = "bold 38px system-ui, sans-serif";
       labelCtx.textBaseline = "middle";
-      labelCtx.fillText(title, 320, 54);
+      labelCtx.fillText(title, 256, 46);
       labelCtx.fillStyle = "#5eead4";
-      labelCtx.font = "500 24px system-ui, sans-serif";
-      labelCtx.fillText("robot vacuums dock here", 320, 102);
-      labelCtx.fillStyle = "#99f6e4";
-      labelCtx.font = "500 18px system-ui, sans-serif";
-      labelCtx.fillText("bins auto-sell on docking", 320, 132);
+      labelCtx.font = "500 22px system-ui, sans-serif";
+      labelCtx.fillText("charging · auto-sell", 256, 88);
     }
     const labelTexture = new THREE.CanvasTexture(labelCanvas);
     labelTexture.colorSpace = THREE.SRGBColorSpace;
@@ -532,8 +593,8 @@ export function createWorld(
         depthWrite: false,
       }),
     );
-    label.scale.set(11, 2.75, 1);
-    label.position.set(0, 7.1, 0);
+    label.scale.set(4.4, 1.1, 1);
+    label.position.set(0, 2.35, 0);
     group.add(label);
 
     scene.add(group);
@@ -655,8 +716,8 @@ export function createWorld(
       const station = stations[stationIndex] ?? stations[0];
       const group = vacuumTemplate.clone();
       const angle = (i / Math.max(1, visualCount)) * Math.PI * 2;
-      const x = station.x + Math.cos(angle) * 3.2;
-      const z = station.z + Math.sin(angle) * 3.2;
+      const x = station.x + Math.cos(angle) * 2.2;
+      const z = station.z + Math.sin(angle) * 2.2;
       group.position.set(x, heightAt(x, z) + 0.02, z);
       scene.add(group);
       vacuumVisuals.push({
@@ -1465,10 +1526,12 @@ export function createWorld(
         }
       } else {
         const station = stations[vacuum.station] ?? stations[0];
-        const dx = station.x - x;
-        const dz = station.z - z;
+        const dockX = station.x;
+        const dockZ = station.z + 0.32;
+        const dx = dockX - x;
+        const dz = dockZ - z;
         const distance = Math.hypot(dx, dz);
-        if (distance > 2.15) {
+        if (distance > 0.22) {
           const speed = 4.6 * dt;
           vacuum.group.position.x +=
             (dx / distance) * Math.min(speed, distance);
@@ -1485,14 +1548,14 @@ export function createWorld(
             spawnCreditPopup(
               value,
               station.x,
-              stationY + 2.6,
+              stationY + 1.9,
               station.z,
               "#ccfbf1",
               "#2dd4bf",
             );
           }
           station.pulse = 1;
-          spawnParticles(station.x, stationY + 1.2, station.z, 4);
+          spawnParticles(station.x, stationY + 0.9, station.z, 4);
           options.onVacuumDelivery(delivered);
         }
         if (vacuum.cargo <= 0.001) {
@@ -1527,9 +1590,9 @@ export function createWorld(
 
       station.pulse = Math.max(0, station.pulse - dt * 1.4);
       station.ring.rotation.z += dt * (0.35 + station.pulse * 2.4);
-      station.ring.scale.setScalar(1 + station.pulse * 0.12);
+      station.ring.scale.setScalar(1 + station.pulse * 0.1);
       station.beacon.intensity =
-        20 + Math.sin(time * 3.2 + index) * 4 + station.pulse * 36;
+        8 + Math.sin(time * 3.2 + index) * 2.5 + station.pulse * 26;
     }
   }
 
