@@ -497,14 +497,6 @@ export default function MarsGame() {
               <b className="text-stone-100">B</b> opens the shop.
             </span>
           </li>
-          <li className="flex gap-3">
-            <span aria-hidden="true">🤖</span>
-            <span>
-              Buy <b className="text-stone-100">robot vacuums</b> right here on
-              Mars from the Automation tab. Like drones, they sweep on their
-              own and auto-sell when they dock at a robot station.
-            </span>
-          </li>
         </ul>
         <p className="mt-3 rounded-xl border border-white/10 bg-white/5 p-2 text-[11px] text-stone-400">
           Desktop keyboard and mouse recommended. Everything works without
